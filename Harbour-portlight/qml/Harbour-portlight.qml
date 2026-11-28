@@ -117,10 +117,6 @@ ApplicationWindow {
         var paths = []
         try { paths = JSON.parse(persistedSettings.registeredVaults) }
         catch (error) { paths = [] }
-        if (!paths.length && persistedSettings.vaultPath.length) {
-            paths.push(persistedSettings.vaultPath)
-            persistedSettings.openOnLaunchPath = persistedSettings.vaultPath
-        }
         persistedSettings.registeredVaults = JSON.stringify(paths)
         if (paths.length === 1 && vault.setVaultPath(paths[0])) {
             persistedSettings.vaultPath = vault.vaultPath
