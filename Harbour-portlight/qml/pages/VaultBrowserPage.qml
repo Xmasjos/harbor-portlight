@@ -557,12 +557,14 @@ Page {
     Connections {
         target: vault
         onVaultPathChanged: {
+            if (vaultBrowserPage.applicationWindow.captureVaultSwitch) return
             vaultBrowserPage.currentFolder = ""
             vaultBrowserPage.clearSearch()
             vaultBrowserPage.refreshPending = true
             if (vaultBrowserPage.visible && applicationWindow.configurationReady) vaultBrowserPage.enterPage()
         }
         onFolderChanged: {
+            if (vaultBrowserPage.applicationWindow.captureVaultSwitch) return
             if (!applicationWindow.configurationReady) return
             if (vaultBrowserPage.searchActive) {
                 if (vaultBrowserPage.status === PageStatus.Active) {

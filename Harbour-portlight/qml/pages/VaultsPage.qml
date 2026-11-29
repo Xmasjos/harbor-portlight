@@ -65,6 +65,10 @@ Page {
 
         PullDownMenu {
             MenuItem {
+                text: "Settings"
+                onClicked: pageStack.push(settingsPage, { applicationWindow: vaultsPage.applicationWindow })
+            }
+            MenuItem {
                 text: "Add vault"
                 visible: vaultsPage.paths.length > 0
                 onClicked: pageStack.push(folderPicker)
@@ -116,11 +120,17 @@ Page {
                         }
                         Label {
                             width: parent.width
-                            text: vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath
-                                    ? "Opens on launch" : vaultItem.vaultPath
+                            text: vaultItem.vaultPath
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryColor
                             truncationMode: TruncationMode.Fade
+                        }
+                        Label {
+                            width: parent.width
+                            visible: vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath
+                            text: "Opens on launch"
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
                         }
                     }
 
@@ -176,6 +186,11 @@ Page {
             title: "Choose vault folder"
             onAccepted: vaultsPage.addVault(selectedPath)
         }
+    }
+
+    Component {
+        id: settingsPage
+        SettingsPage {}
     }
 
     Timer {

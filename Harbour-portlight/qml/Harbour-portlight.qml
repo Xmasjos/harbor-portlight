@@ -10,6 +10,7 @@ ApplicationWindow {
     property string currentFolder: ""
     property string currentNote: ""
     property bool configurationReady: false
+    property bool captureVaultSwitch: false
     property alias vaultPath: persistedSettings.vaultPath
     property alias registeredVaults: persistedSettings.registeredVaults
     property alias openOnLaunchPath: persistedSettings.openOnLaunchPath
@@ -17,6 +18,7 @@ ApplicationWindow {
     property alias saveDelay: persistedSettings.saveDelay
     property alias showUnsupportedFiles: persistedSettings.showUnsupportedFiles
     property alias quickNoteFolder: persistedSettings.quickNoteFolder
+    property alias quickNoteVaultPath: persistedSettings.quickNoteVaultPath
 
     function createNoteWithUniqueName(pathForSuffix, createNote) {
         var suffix = 0
@@ -42,47 +44,64 @@ ApplicationWindow {
         property int saveDelay: 3000
         property bool showUnsupportedFiles: false
         property string quickNoteFolder: "quick-notes"
+        property string quickNoteVaultPath: ""
     }
 
     function openQuickCapture() {
-        var folder = quickNoteFolder
-        var folderResult = vault.listVaultEntries(folder)
-        if (!folderResult.ok && folder.length) {
-            var createFolderResult = vault.createFolder(folder)
-            if (createFolderResult.ok) folderResult = vault.listVaultEntries(folder)
-        }
-        if (!folderResult.ok) {
+        var originalVaultPath = vault.vaultPath
+        var targetVaultPath = quickNoteVaultPath.length ? quickNoteVaultPath : originalVaultPath
+        captureVaultSwitch = true
+        if (!vault.setVaultPath(targetVaultPath)) {
+            captureVaultSwitch = false
             pageStack.push(quickCaptureErrorPage, {
                 applicationWindow: app,
-                statusText: "Quick note folder is unavailable. Choose an accessible folder in Settings."
+                statusText: "Quick note vault is unavailable. Choose another vault in Settings."
             })
             return
         }
-        var now = new Date()
-        function twoDigits(value) { return value < 10 ? "0" + value : value }
-        var base = "Quick note " + now.getFullYear() + "-" + twoDigits(now.getMonth() + 1)
-                + "-" + twoDigits(now.getDate()) + " " + twoDigits(now.getHours())
-                + "-" + twoDigits(now.getMinutes()) + "-" + twoDigits(now.getSeconds())
-        var created = app.createNoteWithUniqueName(function(suffix) {
-            return (folder.length ? folder + "/" : "") + base
-                    + (suffix ? " " + suffix : "") + ".md"
-        }, function(path) { return vault.createNote(path, "") })
-        var path = created.path
-        var result = created.result
-        if (!result.ok) {
-            pageStack.push(quickCaptureErrorPage, {
+        try {
+            var folder = quickNoteFolder
+            var folderResult = vault.listVaultEntries(folder)
+            if (!folderResult.ok && folder.length) {
+                var createFolderResult = vault.createFolder(folder)
+                if (createFolderResult.ok) folderResult = vault.listVaultEntries(folder)
+            }
+            if (!folderResult.ok) {
+                pageStack.push(quickCaptureErrorPage, {
+                    applicationWindow: app,
+                    statusText: "Quick note folder is unavailable. Choose an accessible folder in Settings."
+                })
+                return
+            }
+            var now = new Date()
+            function twoDigits(value) { return value < 10 ? "0" + value : value }
+            var base = "Quick note " + now.getFullYear() + "-" + twoDigits(now.getMonth() + 1)
+                    + "-" + twoDigits(now.getDate()) + " " + twoDigits(now.getHours())
+                    + "-" + twoDigits(now.getMinutes()) + "-" + twoDigits(now.getSeconds())
+            var created = app.createNoteWithUniqueName(function(suffix) {
+                return (folder.length ? folder + "/" : "") + base
+                        + (suffix ? " " + suffix : "") + ".md"
+            }, function(path) { return vault.createNote(path, "") })
+            var path = created.path
+            var result = created.result
+            if (!result.ok) {
+                pageStack.push(quickCaptureErrorPage, {
+                    applicationWindow: app,
+                    statusText: "Unable to create quick note: " + result.error
+                })
+                return
+            }
+            pageStack.push(notePage, {
+                notePath: path,
+                noteContent: "",
                 applicationWindow: app,
-                statusText: "Unable to create quick note: " + result.error
+                quickCapture: true
             })
-            return
+            app.activate()
+        } finally {
+            if (originalVaultPath.length) vault.setVaultPath(originalVaultPath)
+            captureVaultSwitch = false
         }
-        pageStack.push(notePage, {
-            notePath: path,
-            noteContent: "",
-            applicationWindow: app,
-            quickCapture: true
-        })
-        app.activate()
     }
 
     function createNoteFromCover() {
