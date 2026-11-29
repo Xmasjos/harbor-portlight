@@ -34,8 +34,8 @@ Item {
     }
 
     function renderPreviewInline(source) {
-        return InlineMarkdown.render(source, sourceText, noteFolder(notePath), function(path) {
-            return vault.imageUrl(path)
+        return InlineMarkdown.render(source, sourceText, noteFolder(notePath), function(path, filenameOnly) {
+            return vault.resolveImageUrl(path, filenameOnly)
         })
     }
 

@@ -76,7 +76,8 @@ function resolveDestination(destination, baseFolder, resolveVaultPath) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(destination))
         return ""
 
-    if (!baseFolder) return resolveVaultPath ? resolveVaultPath(destination) : destination
+    var filenameOnly = destination.indexOf("/") < 0 && destination.indexOf("\\") < 0
+    if (!baseFolder) return resolveVaultPath ? resolveVaultPath(destination, filenameOnly) : destination
     var folder = baseFolder.replace(/\/+$/, "")
     var relative = destination.replace(/^\.?\//, "")
     var parts = (folder + "/" + relative).split("/")
@@ -90,7 +91,7 @@ function resolveDestination(destination, baseFolder, resolveVaultPath) {
         }
     }
     var relativePath = normalized.join("/")
-    return resolveVaultPath ? resolveVaultPath(relativePath) : relativePath
+    return resolveVaultPath ? resolveVaultPath(relativePath, filenameOnly) : relativePath
 }
 
 function matchInlineLink(source, start, references, baseFolder, resolveVaultPath) {
@@ -144,6 +145,15 @@ function matchInlineLink(source, start, references, baseFolder, resolveVaultPath
     }
 }
 
+function resolveRawImageSource(tag, baseFolder, resolveVaultPath) {
+    return tag.replace(/(\bsrc\s*=\s*)(["'])(.*?)\2/i,
+                       function(match, prefix, quote, source) {
+        if (!source || /^(?:data:|https?:|file:|\/\/)/i.test(source)) return match
+        var resolved = resolveDestination(source, baseFolder, resolveVaultPath)
+        return prefix + quote + escapeHtml(resolved) + quote
+    })
+}
+
 function render(source, documentSource, baseFolder, resolveVaultPath) {
     var references = collectReferenceDefinitions(documentSource || source)
     source = removeReferenceDefinitions(source)
@@ -183,7 +193,9 @@ function render(source, documentSource, baseFolder, resolveVaultPath) {
             var rawTag = /^<\/?[A-Za-z][^>]*>|^<!--[\s\S]*?-->/.exec(source.substring(i))
             if (rawTag) {
                 flushPlain()
-                output += rawTag[0]
+                output += /^<img\b/i.test(rawTag[0])
+                        ? resolveRawImageSource(rawTag[0], baseFolder, resolveVaultPath)
+                        : rawTag[0]
                 i += rawTag[0].length
                 continue
             }
@@ -201,7 +213,7 @@ function render(source, documentSource, baseFolder, resolveVaultPath) {
             } else {
                 var linkTitle = link.title ? ' title="' + escapeHtml(link.title) + '"' : ""
                 output += '<a href="' + escapeHtml(link.destination) + '"' + linkTitle + '>'
-                        + render(link.label, documentSource || source, baseFolder)
+                        + render(link.label, documentSource || source, baseFolder, resolveVaultPath)
                         + "</a>"
             }
             i = link.end
@@ -211,7 +223,7 @@ function render(source, documentSource, baseFolder, resolveVaultPath) {
         var strike = Strikethrough.match(source, i)
         if (strike) {
             flushPlain()
-            output += "<s>" + render(strike.text) + "</s>"
+            output += "<s>" + render(strike.text, documentSource, baseFolder, resolveVaultPath) + "</s>"
             i = strike.end
             continue
         }
@@ -224,7 +236,7 @@ function render(source, documentSource, baseFolder, resolveVaultPath) {
         }
 
         flushPlain()
-        var rendered = render(emphasis.text)
+        var rendered = render(emphasis.text, documentSource, baseFolder, resolveVaultPath)
         if (emphasis.length === 3)
             output += "<b><i>" + rendered + "</i></b>"
         else if (emphasis.length === 2)

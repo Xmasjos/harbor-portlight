@@ -84,7 +84,7 @@ Current device workflow: choose a registered vault, search it, open a Markdown n
   - [x] Feature 7
   - [x] Feature 8
   - [x] Feature 9
-  - [x] Feature 10
+  - [ ] Feature 10 — inline links, reference links, and images, including clickable images nested inside links
   - [x] Feature 11
   - [x] Feature 12
 - [ ] Obsidian formatting extensions ([inventory](docs/obsidian-markdown-features.md#obsidian-formatting-extensions)):

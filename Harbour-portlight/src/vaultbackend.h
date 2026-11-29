@@ -25,6 +25,7 @@ public:
     Q_INVOKABLE QVariantMap searchNotes(const QString &query) const;
     Q_INVOKABLE QVariantMap readNote(const QString &relativePath) const;
     Q_INVOKABLE QString imageUrl(const QString &relativePath) const;
+    Q_INVOKABLE QString resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const;
     Q_INVOKABLE QVariantMap writeNote(const QString &relativePath, const QString &content,
                                       const QString &expectedContent) const;
     Q_INVOKABLE QVariantMap createNote(const QString &relativePath, const QString &content) const;
