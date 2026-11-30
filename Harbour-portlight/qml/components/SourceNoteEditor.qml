@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "MarkdownEditing.js" as MarkdownEditing
 
 Item {
     id: editor
@@ -7,6 +8,8 @@ Item {
     property string title
     property string text
     property string status
+    property var applicationWindow
+    property bool noteTextEditing: false
     property real implicitContentHeight: titleField.implicitHeight + noteText.implicitHeight
                                          + statusLabel.implicitHeight
 
@@ -15,6 +18,14 @@ Item {
 
     function resetTitle() {
         titleField.text = editor.title
+    }
+
+    function applyAction(action) {
+        var result = MarkdownEditing.apply(noteText.text, noteText.selectionStart,
+                                           noteText.selectionEnd, action)
+        noteText.text = result.text
+        noteText.select(result.start, result.end)
+        noteText.forceActiveFocus()
     }
 
     onTextChanged: {
@@ -29,7 +40,10 @@ Item {
         label: "Note name"
         placeholderText: "Untitled"
         EnterKey.onClicked: editor.titleEdited(text)
-        onActiveFocusChanged: if (!activeFocus) editor.titleEdited(text)
+        onActiveFocusChanged: {
+            if (activeFocus) editor.noteTextEditing = false
+            else editor.titleEdited(text)
+        }
     }
 
     TextArea {
@@ -43,6 +57,7 @@ Item {
         onTextChanged: {
             if (editor.text !== text) editor.textEdited(text)
         }
+        onActiveFocusChanged: if (activeFocus) editor.noteTextEditing = true
     }
 
     Label {

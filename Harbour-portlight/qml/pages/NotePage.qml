@@ -124,6 +124,13 @@ Page {
         }
     }
 
+    function applyEditingAction(action) {
+        if (editorMode === "source" && sourceEditorLoader.item)
+            sourceEditorLoader.item.applyAction(action)
+        else if (previewEditorLoader.item)
+            previewEditorLoader.item.applyAction(action)
+    }
+
     function showConflictDialog() {
         if (notePage.conflictDialogOpen) return
         pageStack.push(conflictDialog, { sourcePage: notePage })
@@ -208,6 +215,7 @@ Page {
                         title: notePage.noteFileName(notePage.notePath).replace(/\.md$/i, "")
                         text: notePage.noteContent
                         status: notePage.editorStatus
+                        applicationWindow: notePage.applicationWindow
                         onTextEdited: function(value) { notePage.noteContent = value }
                         onTitleEdited: function(value) { notePage.renameNote(value) }
                     }
@@ -228,6 +236,7 @@ Page {
                         text: notePage.noteContent
                         status: notePage.editorStatus
                         notePath: notePage.notePath
+                        applicationWindow: notePage.applicationWindow
                         onTextEdited: function(value) { notePage.noteContent = value }
                         onTitleEdited: function(value) { notePage.renameNote(value) }
                         onLinkActivated: function(url) {
@@ -240,6 +249,21 @@ Page {
             }
         }
         VerticalScrollDecorator {}
+    }
+
+    MarkdownToolbar {
+        id: markdownToolbar
+        z: 100
+        toolbarEnabled: notePage.visible && notePage.applicationWindow.showEditingToolbar
+                        && Qt.inputMethod.visible
+                        && ((sourceEditorLoader.active && sourceEditorLoader.item
+                             && sourceEditorLoader.item.noteTextEditing)
+                            || (previewEditorLoader.active && previewEditorLoader.item
+                                && previewEditorLoader.item.toolbarForTextEditing))
+        x: 0
+        y: Math.max(0, Qt.inputMethod.keyboardRectangle.y
+                    - notePage.mapToItem(null, 0, 0).y - height)
+        onAction: notePage.applyEditingAction(name)
     }
 
     Timer {

@@ -26,6 +26,8 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \
     qml/components/VaultEntryDelegate.qml \
     qml/components/NotePreviewEditor.qml \
+    qml/components/MarkdownToolbar.qml \
+    qml/components/MarkdownEditing.js \
     qml/components/preview/Parser.js \
     qml/components/preview/HeadingBlock.js \
     qml/components/preview/ListBlock.js \

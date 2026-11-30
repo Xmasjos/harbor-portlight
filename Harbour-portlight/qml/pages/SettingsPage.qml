@@ -71,6 +71,13 @@ Page {
 
             SectionHeader { text: "Notes" }
             TextSwitch {
+                text: "Show editing toolbar"
+                description: "Show formatting actions above the keyboard"
+                automaticCheck: false
+                checked: settingsPage.applicationWindow.showEditingToolbar
+                onClicked: settingsPage.applicationWindow.showEditingToolbar = !settingsPage.applicationWindow.showEditingToolbar
+            }
+            TextSwitch {
                 text: "Save notes automatically"
                 description: "Save edits after a short pause"
                 automaticCheck: false

@@ -5,6 +5,7 @@ import "preview/Parser.js" as Parser
 import "preview/ListBlock.js" as ListMatcher
 import "preview/ChecklistItem.js" as ChecklistMatcher
 import "preview/InlineMarkdown.js" as InlineMarkdown
+import "MarkdownEditing.js" as MarkdownEditing
 
 Item {
     id: notePreviewEditor
@@ -13,10 +14,12 @@ Item {
     property string text
     property string status
     property string notePath
+    property var applicationWindow
     property var blocks: []
     property string sourceText: ""
     property int activeIndex: -1
     property int activeBlockEnd: -1
+    property bool toolbarForTextEditing: false
     property real implicitContentHeight: titleField.implicitHeight + contentColumn.implicitHeight
                                          + statusLabel.implicitHeight
 
@@ -121,6 +124,16 @@ Item {
         blocks = Parser.parseBlocks(sourceText)
     }
 
+    function applyAction(action) {
+        if (activeIndex < 0) return
+        var editArea = blockRepeater.itemAt(activeIndex).editorArea
+        var result = MarkdownEditing.apply(editArea.text, editArea.selectionStart,
+                                           editArea.selectionEnd, action)
+        editArea.text = result.text
+        editArea.select(result.start, result.end)
+        editArea.forceActiveFocus()
+    }
+
     onTextChanged: {
         if (text !== sourceText) {
             sourceText = text
@@ -143,7 +156,14 @@ Item {
         label: "Note name"
         placeholderText: "Untitled"
         EnterKey.onClicked: notePreviewEditor.titleEdited(text)
-        onActiveFocusChanged: if (!activeFocus) notePreviewEditor.titleEdited(text)
+        onActiveFocusChanged: {
+            if (activeFocus) {
+                notePreviewEditor.toolbarForTextEditing = false
+                notePreviewEditor.finishEditing()
+            } else {
+                notePreviewEditor.titleEdited(text)
+            }
+        }
     }
 
     Column {
@@ -153,6 +173,7 @@ Item {
         spacing: Theme.paddingMedium
 
         Repeater {
+            id: blockRepeater
             model: notePreviewEditor.blocks
 
             delegate: Item {
@@ -160,6 +181,7 @@ Item {
                 property var block: modelData
                 property int blockIndex: index
                 property bool editing: notePreviewEditor.activeIndex === index
+                property alias editorArea: editArea
                 property var blockViews: ({
                     paragraph: textBlock,
                     heading: headingBlock,
@@ -252,6 +274,7 @@ Item {
                     label: "Paragraph source"
                     onVisibleChanged: {
                         if (visible) {
+                            notePreviewEditor.toolbarForTextEditing = true
                             previousText = text
                             forceActiveFocus()
                         }
@@ -280,10 +303,6 @@ Item {
                         if (blockItem.block.source !== text)
                             notePreviewEditor.updateBlock(index, text)
                     }
-                    onActiveFocusChanged: {
-                        if (!activeFocus && blockItem.editing)
-                            notePreviewEditor.finishEditing()
-                    }
                 }
             }
         }
@@ -298,4 +317,5 @@ Item {
         color: Theme.secondaryColor
         wrapMode: Text.Wrap
     }
+
 }
