@@ -19,7 +19,7 @@ Page {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 text: errorPage.statusText
                 wrapMode: Text.Wrap
-                color: Theme.secondaryColor
+                color: Theme.highlightColor
             }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter

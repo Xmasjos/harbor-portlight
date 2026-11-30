@@ -6,7 +6,7 @@ Item {
 
     property var block
     property var renderInline
-    implicitHeight: displayLabel.implicitHeight
+    implicitHeight: Math.max(Theme.itemSizeSmall, displayLabel.implicitHeight)
 
     signal activated()
     signal linkActivated(string url)
@@ -21,14 +21,15 @@ Item {
                  ? textBlock.renderInline(textBlock.block.source)
                  : "")
         textFormat: Text.RichText
-        color: Theme.primaryColor
+        color: activationArea.pressed ? Theme.highlightColor : Theme.primaryColor
         wrapMode: Text.Wrap
         font.pixelSize: Theme.fontSizeMedium
         onLinkActivated: textBlock.linkActivated(link)
     }
 
     MouseArea {
-        anchors.fill: displayLabel
+        id: activationArea
+        anchors.fill: parent
         onClicked: textBlock.activated()
     }
 }

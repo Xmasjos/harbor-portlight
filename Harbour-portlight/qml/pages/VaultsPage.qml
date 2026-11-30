@@ -90,7 +90,7 @@ Page {
                     x: Theme.horizontalPageMargin
                     horizontalAlignment: Text.AlignHCenter
                     text: "Add your first vault to start browsing notes"
-                    color: Theme.secondaryColor
+                    color: Theme.highlightColor
                     wrapMode: Text.Wrap
                 }
                 Button {
@@ -122,7 +122,7 @@ Page {
                             width: parent.width
                             text: vaultItem.vaultPath
                             font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
+                            color: vaultItem.highlighted ? Theme.highlightColor : Theme.primaryColor
                             truncationMode: TruncationMode.Fade
                         }
                         Label {
@@ -130,7 +130,7 @@ Page {
                             visible: vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath
                             text: "Opens on launch"
                             font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
+                            color: vaultItem.highlighted ? Theme.highlightColor : Theme.primaryColor
                         }
                     }
 

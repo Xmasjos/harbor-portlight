@@ -7,7 +7,7 @@ Item {
 
     property var block
     property var renderInline
-    implicitHeight: headingLabel.implicitHeight
+    implicitHeight: Math.max(Theme.itemSizeSmall, headingLabel.implicitHeight)
 
     signal activated()
     signal linkActivated(string url)
@@ -20,7 +20,7 @@ Item {
               ? headingBlock.renderInline(HeadingMatcher.headingText(headingBlock.block.source))
               : ""
         textFormat: Text.RichText
-        color: Theme.primaryColor
+        color: activationArea.pressed ? Theme.highlightColor : Theme.primaryColor
         wrapMode: Text.Wrap
         font.pixelSize: headingPixelSize(headingBlock.block.level)
         font.bold: true
@@ -37,7 +37,8 @@ Item {
     }
 
     MouseArea {
-        anchors.fill: headingLabel
+        id: activationArea
+        anchors.fill: parent
         onClicked: headingBlock.activated()
     }
 }

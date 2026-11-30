@@ -26,7 +26,7 @@ Page {
                 anchors.centerIn: parent
                 visible: parent.status === Image.Error
                 text: "Unable to display image"
-                color: Theme.secondaryColor
+                color: Theme.highlightColor
             }
         }
     }

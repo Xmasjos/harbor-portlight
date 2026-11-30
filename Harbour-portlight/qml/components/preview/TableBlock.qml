@@ -45,7 +45,7 @@ Item {
                             height: implicitHeight
                             text: tableBlock.renderInline ? tableBlock.renderInline(modelData) : modelData
                             textFormat: Text.RichText
-                            color: tableRow.rowIndex === 0 ? Theme.primaryColor : Theme.secondaryColor
+                            color: rowActivation.pressed ? Theme.highlightColor : Theme.primaryColor
                             font.bold: tableRow.rowIndex === 0
                             wrapMode: Text.Wrap
                             verticalAlignment: Text.AlignVCenter
@@ -62,7 +62,12 @@ Item {
                     color: Theme.secondaryColor
                     opacity: 0.35
                 }
-                MouseArea { z: -1; anchors.fill: parent; onClicked: tableBlock.activated() }
+                MouseArea {
+                    id: rowActivation
+                    z: -1
+                    anchors.fill: parent
+                    onClicked: tableBlock.activated()
+                }
             }
         }
     }

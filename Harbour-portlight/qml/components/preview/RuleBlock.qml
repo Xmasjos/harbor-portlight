@@ -4,7 +4,7 @@ import Sailfish.Silica 1.0
 Item {
     id: ruleBlock
 
-    implicitHeight: Theme.paddingLarge
+    implicitHeight: Theme.itemSizeSmall
 
     signal activated()
 
@@ -15,9 +15,10 @@ Item {
         height: 2
         color: Theme.secondaryHighlightColor
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: ruleBlock.activated()
-        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        onClicked: ruleBlock.activated()
     }
 }

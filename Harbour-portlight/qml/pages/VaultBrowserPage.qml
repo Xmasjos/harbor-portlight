@@ -266,7 +266,7 @@ Page {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin
                     text: vaultBrowserPage.scanStatus
-                    color: Theme.secondaryColor
+                    color: Theme.highlightColor
                     font.pixelSize: Theme.fontSizeExtraSmall
                     truncationMode: TruncationMode.Fade
                 }

@@ -66,7 +66,7 @@ Item {
         y: noteText.y + noteText.height
         width: editor.width - Theme.horizontalPageMargin * 2
         text: editor.status
-        color: Theme.secondaryColor
+        color: Theme.highlightColor
         wrapMode: Text.Wrap
     }
 }

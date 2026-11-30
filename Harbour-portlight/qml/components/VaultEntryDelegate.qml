@@ -54,7 +54,7 @@ ListItem {
             text: entryDelegate.entry.excerpt || ""
             visible: text.length > 0
             font.pixelSize: Theme.fontSizeExtraSmall
-            color: Theme.secondaryColor
+            color: entryDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
             truncationMode: TruncationMode.Fade
         }
     }

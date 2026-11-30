@@ -40,7 +40,7 @@ Item {
                 property bool checklist: listItem.taskState !== null
                 width: listColumn.width
                 height: checklist ? checklistItem.implicitHeight
-                                  : Math.max(markerSize, rowText.implicitHeight)
+                                  : Math.max(Theme.itemSizeSmall, markerSize, rowText.implicitHeight)
 
                 Item {
                     x: listRow.listItem.indent * Theme.paddingLarge
@@ -51,7 +51,7 @@ Item {
                     Label {
                         anchors.fill: parent
                         text: listBlock.marker(listRow.itemIndex)
-                        color: Theme.primaryColor
+                        color: rowActivation.pressed ? Theme.highlightColor : Theme.primaryColor
                         font.pixelSize: Theme.fontSizeMedium
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -66,13 +66,14 @@ Item {
                     text: listBlock.renderInline
                           ? listBlock.renderInline(listRow.listItem.text) : ""
                     textFormat: Text.RichText
-                    color: Theme.primaryColor
+                    color: rowActivation.pressed ? Theme.highlightColor : Theme.primaryColor
                     wrapMode: Text.Wrap
                     onLinkActivated: listBlock.linkActivated(link)
                 }
 
                 MouseArea {
-                    anchors.fill: rowText
+                    id: rowActivation
+                    anchors.fill: listRow
                     visible: rowText.visible
                     onClicked: listBlock.activated()
                 }

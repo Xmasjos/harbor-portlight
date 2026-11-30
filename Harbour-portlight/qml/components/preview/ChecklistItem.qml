@@ -8,7 +8,7 @@ Item {
     property bool checked
     property var renderInline
     property real markerSize: Theme.fontSizeLarge
-    implicitHeight: Math.max(markerSize, itemLabel.implicitHeight)
+    implicitHeight: Math.max(Theme.itemSizeSmall, markerSize, itemLabel.implicitHeight)
     height: implicitHeight
 
     signal toggled()
@@ -16,12 +16,12 @@ Item {
     signal linkActivated(string url)
 
     Rectangle {
-        x: 0
+        x: (Theme.itemSizeSmall - width) / 2
         anchors.verticalCenter: parent.verticalCenter
         width: checklistItem.markerSize - 4
         height: width
         color: "transparent"
-        border.color: Theme.primaryColor
+        border.color: toggleArea.pressed ? Theme.highlightColor : Theme.primaryColor
         border.width: 2
         radius: 3
 
@@ -29,20 +29,23 @@ Item {
             anchors.centerIn: parent
             visible: checklistItem.checked
             text: "✓"
-            color: Theme.primaryColor
+            color: toggleArea.pressed ? Theme.highlightColor : Theme.primaryColor
             font.pixelSize: Theme.fontSizeMedium
             font.bold: true
         }
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: checklistItem.toggled()
-        }
+    }
+
+    MouseArea {
+        id: toggleArea
+        width: Theme.itemSizeSmall
+        height: parent.height
+        onClicked: checklistItem.toggled()
     }
 
     Label {
         id: itemLabel
-        x: checklistItem.markerSize + Theme.paddingSmall
+        x: Theme.itemSizeSmall + Theme.paddingSmall
         width: checklistItem.width - x
         text: checklistItem.renderInline
               ? (checklistItem.checked
@@ -50,12 +53,13 @@ Item {
                  : checklistItem.renderInline(checklistItem.itemText))
               : ""
         textFormat: Text.RichText
-        color: Theme.primaryColor
+        color: labelArea.pressed ? Theme.highlightColor : Theme.primaryColor
         wrapMode: Text.Wrap
         onLinkActivated: checklistItem.linkActivated(link)
     }
 
     MouseArea {
+        id: labelArea
         anchors.fill: itemLabel
         onClicked: checklistItem.activated()
     }
