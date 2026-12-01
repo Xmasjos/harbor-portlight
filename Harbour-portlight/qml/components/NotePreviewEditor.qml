@@ -19,6 +19,8 @@ Item {
     property int activeIndex: -1
     property int activeBlockEnd: -1
     property bool toolbarForTextEditing: false
+    property bool toolbarActionPending: false
+    property int toolbarActionIndex: -1
     property bool parsing: false
     property bool previewReady: false
     property bool initialized: false
@@ -138,11 +140,13 @@ Item {
     function applyAction(action) {
         if (activeIndex < 0) return
         var editArea = blockRepeater.itemAt(activeIndex).editorArea
+        toolbarActionPending = true
+        toolbarActionIndex = activeIndex
+        toolbarActionExpiryTimer.start()
         var result = MarkdownEditing.apply(editArea.text, editArea.selectionStart,
                                            editArea.selectionEnd, action)
         editArea.text = result.text
         editArea.select(result.start, result.end)
-        editArea.forceActiveFocus()
     }
 
     onTextChanged: {
@@ -165,6 +169,27 @@ Item {
         id: initialParseTimer
         interval: 1
         onTriggered: notePreviewEditor.parseSource()
+    }
+
+    Timer {
+        id: restoreEditorFocusTimer
+        interval: 100
+        onTriggered: {
+            if (notePreviewEditor.toolbarActionPending
+                    && notePreviewEditor.activeIndex === notePreviewEditor.toolbarActionIndex) {
+                var editArea = blockRepeater.itemAt(notePreviewEditor.activeIndex).editorArea
+                editArea.forceActiveFocus()
+            }
+        }
+    }
+
+    Timer {
+        id: toolbarActionExpiryTimer
+        interval: 250
+        onTriggered: {
+            notePreviewEditor.toolbarActionPending = false
+            notePreviewEditor.toolbarActionIndex = -1
+        }
     }
 
     WorkerScript {
@@ -307,6 +332,17 @@ Item {
                             notePreviewEditor.toolbarForTextEditing = true
                             previousText = text
                             forceActiveFocus()
+                        }
+                    }
+                    onActiveFocusChanged: {
+                        if (activeFocus && notePreviewEditor.toolbarActionPending) {
+                            toolbarActionExpiryTimer.stop()
+                            notePreviewEditor.toolbarActionPending = false
+                            notePreviewEditor.toolbarActionIndex = -1
+                        } else if (!activeFocus && notePreviewEditor.toolbarActionPending
+                                   && notePreviewEditor.activeIndex
+                                      === notePreviewEditor.toolbarActionIndex) {
+                            restoreEditorFocusTimer.start()
                         }
                     }
                     onTextChanged: {
