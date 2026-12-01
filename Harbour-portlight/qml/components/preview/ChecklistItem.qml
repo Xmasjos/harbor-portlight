@@ -8,7 +8,7 @@ Item {
     property bool checked
     property var renderInline
     property real markerSize: Theme.fontSizeLarge
-    implicitHeight: Math.max(Theme.itemSizeSmall, markerSize, itemLabel.implicitHeight)
+    implicitHeight: Math.max(markerSize, itemLabel.implicitHeight)
     height: implicitHeight
 
     signal toggled()
@@ -47,6 +47,7 @@ Item {
         id: itemLabel
         x: Theme.itemSizeSmall + Theme.paddingSmall
         width: checklistItem.width - x
+        height: checklistItem.height
         text: checklistItem.renderInline
               ? (checklistItem.checked
                  ? "<s>" + checklistItem.renderInline(checklistItem.itemText) + "</s>"
@@ -55,6 +56,7 @@ Item {
         textFormat: Text.RichText
         color: labelArea.pressed ? Theme.highlightColor : Theme.primaryColor
         wrapMode: Text.Wrap
+        verticalAlignment: Text.AlignVCenter
         onLinkActivated: checklistItem.linkActivated(link)
     }
 

@@ -39,8 +39,8 @@ Item {
                 property real markerSize: Theme.fontSizeLarge
                 property bool checklist: listItem.taskState !== null
                 width: listColumn.width
-                height: checklist ? checklistItem.implicitHeight
-                                  : Math.max(Theme.itemSizeSmall, markerSize, rowText.implicitHeight)
+                height: checklist ? checklistItem.implicitHeight + Theme.paddingSmall
+                                  : Math.max(markerSize, rowText.implicitHeight)
 
                 Item {
                     x: listRow.listItem.indent * Theme.paddingLarge
@@ -63,11 +63,13 @@ Item {
                     x: listRow.listItem.indent * Theme.paddingLarge
                        + listRow.markerSize + Theme.paddingSmall
                     width: listRow.width - x
+                    height: listRow.height
                     text: listBlock.renderInline
                           ? listBlock.renderInline(listRow.listItem.text) : ""
                     textFormat: Text.RichText
                     color: rowActivation.pressed ? Theme.highlightColor : Theme.primaryColor
                     wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
                     onLinkActivated: listBlock.linkActivated(link)
                 }
 

@@ -98,7 +98,8 @@ Item {
         sourceText = sourceText.substring(0, item.start)
                    + taskLine
                    + sourceText.substring(item.end)
-        parseSource()
+        item.taskState = item.taskState === "x" ? " " : "x"
+        blocks = blocks.slice()
         textEdited(sourceText)
     }
 
