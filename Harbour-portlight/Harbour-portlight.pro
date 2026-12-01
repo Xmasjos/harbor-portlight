@@ -46,7 +46,6 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/preview/QuoteBlock.qml \
     qml/components/preview/RuleBlock.qml \
     qml/components/SourceNoteEditor.qml \
-    qml/components/WebNoteEditor.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
@@ -72,6 +71,7 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 CONFIG += sailfishapp_i18n
 
 PKGCONFIG += qt5embedwidget
+QT += concurrent
 
 # German translation is enabled as an example. If you aren't
 # planning to localize your app, remember to comment out the

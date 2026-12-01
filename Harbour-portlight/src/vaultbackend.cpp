@@ -4,17 +4,82 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QLoggingCategory>
 #include <QMimeDatabase>
 #include <QMimeType>
 #include <QSaveFile>
 #include <QVariantList>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
 
 Q_LOGGING_CATEGORY(lcVault, "portlight.vault")
 Q_LOGGING_CATEGORY(lcStorage, "portlight.storage")
 
 namespace {
+bool isTextNote(const QFileInfo &file, const QMimeDatabase &mimeDatabase);
+
+QVariantMap searchNotesInVault(const QString &vaultPath, const QString &query)
+{
+    const QString needle = query.trimmed();
+    if (needle.isEmpty()) {
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("matches"), QVariantList()}};
+    }
+
+    const QDir vaultDir(vaultPath);
+    if (!vaultDir.exists() || !vaultDir.isReadable()) {
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Vault folder is not readable")}};
+    }
+
+    QVariantList matches;
+    // ponytail: scan files per settled query; add an index only if this becomes slow on the target phone.
+    const QMimeDatabase mimeDatabase;
+    QDirIterator it(vaultPath,
+                    QStringList() << QStringLiteral("*"),
+                    QDir::Files | QDir::Readable | QDir::NoSymLinks,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        const QString relativePath = vaultDir.relativeFilePath(path);
+        if (relativePath.startsWith(QStringLiteral(".obsidian/"), Qt::CaseInsensitive)
+                || relativePath.contains(QStringLiteral("/.obsidian/"), Qt::CaseInsensitive)) {
+            continue;
+        }
+        if (!isTextNote(QFileInfo(path), mimeDatabase)) {
+            continue;
+        }
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            continue;
+        }
+        const QString content = QString::fromUtf8(file.readAll());
+        const int matchAt = content.indexOf(needle, 0, Qt::CaseInsensitive);
+        const bool pathMatches = relativePath.contains(needle, Qt::CaseInsensitive);
+        if (matchAt < 0 && !pathMatches) {
+            continue;
+        }
+
+        QString excerpt;
+        if (matchAt >= 0) {
+            const int start = qMax(0, matchAt - 50);
+            excerpt = content.mid(start, needle.length() + 120).simplified();
+            if (start > 0) excerpt.prepend(QStringLiteral("…"));
+            if (start + needle.length() + 120 < content.length()) excerpt.append(QStringLiteral("…"));
+        } else {
+            excerpt = QStringLiteral("Title match");
+        }
+        matches.append(QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("note")},
+            {QStringLiteral("hasItems"), false},
+            {QStringLiteral("name"), QFileInfo(path).fileName()},
+            {QStringLiteral("path"), relativePath},
+            {QStringLiteral("excerpt"), excerpt}
+        });
+    }
+    qCDebug(lcVault) << "Note search completed; matches:" << matches.size();
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("matches"), matches}};
+}
+
 bool isWithinVault(const QString &root, const QString &path)
 {
     return !root.isEmpty() && (path == root || path.startsWith(root + QDir::separator()));
@@ -269,69 +334,17 @@ QVariantMap VaultBackend::listVaultEntries(const QString &relativeFolder) const
     return {{QStringLiteral("ok"), true}, {QStringLiteral("entries"), entries}};
 }
 
-QVariantMap VaultBackend::searchNotes(const QString &query) const
+void VaultBackend::searchNotesAsync(const QString &query, int requestId)
 {
-    const QString needle = query.trimmed();
-    if (needle.isEmpty()) {
-        return {{QStringLiteral("ok"), true}, {QStringLiteral("matches"), QVariantList()}};
-    }
-
-    const QDir vaultDir(m_vaultPath);
-    if (!vaultDir.exists() || !vaultDir.isReadable()) {
-        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Vault folder is not readable")}};
-    }
-
-    QVariantList matches;
-    // ponytail: scan files per settled query; add an index only if this becomes slow on the target phone.
-    const QMimeDatabase mimeDatabase;
-    QDirIterator it(m_vaultPath,
-                    QStringList() << QStringLiteral("*"),
-                    QDir::Files | QDir::Readable | QDir::NoSymLinks,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString path = it.next();
-        const QString relativePath = vaultDir.relativeFilePath(path);
-        if (relativePath.startsWith(QStringLiteral(".obsidian/"), Qt::CaseInsensitive)
-                || relativePath.contains(QStringLiteral("/.obsidian/"), Qt::CaseInsensitive)) {
-            continue;
-        }
-        if (!isTextNote(QFileInfo(path), mimeDatabase)) {
-            continue;
-        }
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            continue;
-        }
-        const QString content = QString::fromUtf8(file.readAll());
-        const int matchAt = content.indexOf(needle, 0, Qt::CaseInsensitive);
-        const bool pathMatches = relativePath.contains(needle, Qt::CaseInsensitive);
-        if (matchAt < 0 && !pathMatches) {
-            continue;
-        }
-
-        QString excerpt;
-        if (matchAt >= 0) {
-            const int start = qMax(0, matchAt - 50);
-            excerpt = content.mid(start, needle.length() + 120).simplified();
-            if (start > 0) {
-                excerpt.prepend(QStringLiteral("…"));
-            }
-            if (start + needle.length() + 120 < content.length()) {
-                excerpt.append(QStringLiteral("…"));
-            }
-        } else {
-            excerpt = QStringLiteral("Title match");
-        }
-        matches.append(QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("note")},
-            {QStringLiteral("hasItems"), false},
-            {QStringLiteral("name"), QFileInfo(path).fileName()},
-            {QStringLiteral("path"), relativePath},
-            {QStringLiteral("excerpt"), excerpt}
-        });
-    }
-    qCDebug(lcVault) << "Note search completed; matches:" << matches.size();
-    return {{QStringLiteral("ok"), true}, {QStringLiteral("matches"), matches}};
+    const QString vaultPath = m_vaultPath;
+    QFutureWatcher<QVariantMap> *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, query, requestId]() {
+        emit searchNotesCompleted(requestId, query, watcher->result());
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run([vaultPath, query]() {
+        return searchNotesInVault(vaultPath, query);
+    }));
 }
 
 QVariantMap VaultBackend::readNote(const QString &relativePath) const
@@ -350,6 +363,31 @@ QVariantMap VaultBackend::readNote(const QString &relativePath) const
     qCDebug(lcStorage) << "Note read";
     return {{QStringLiteral("ok"), true},
             {QStringLiteral("content"), QString::fromUtf8(file.readAll())}};
+}
+
+void VaultBackend::readNoteAsync(const QString &relativePath, int requestId)
+{
+    const QString vaultPath = m_vaultPath;
+    QFutureWatcher<QVariantMap> *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
+            [this, watcher, relativePath, requestId]() {
+        emit readNoteCompleted(requestId, relativePath, watcher->result());
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run([vaultPath, relativePath]() {
+        const QString path = safeNotePath(vaultPath, relativePath);
+        if (path.isEmpty()) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("Note is outside the vault")}};
+        }
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), file.errorString()}};
+        }
+        return QVariantMap{{QStringLiteral("ok"), true},
+                           {QStringLiteral("content"), QString::fromUtf8(file.readAll())}};
+    }));
 }
 
 QString VaultBackend::imageUrl(const QString &relativePath) const

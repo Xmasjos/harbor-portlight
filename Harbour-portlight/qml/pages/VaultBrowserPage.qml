@@ -14,6 +14,8 @@ Page {
     property bool searchActive: searchQuery.trim().length >= 2
     property bool searchLoading: false
     property bool refreshPending: true
+    property int searchRequestId: 0
+    property int noteRequestId: 0
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
             : "Obsidian notes"
@@ -56,6 +58,12 @@ Page {
         if (resetPosition) positionResetTimer.restart()
     }
 
+    function replaceNotes(entries, resetPosition) {
+        notesModel.clear()
+        for (var i = 0; i < entries.length; i++) notesModel.append(entries[i])
+        if (resetPosition) positionResetTimer.restart()
+    }
+
     function refreshFolder(resetPosition) {
         var result = vault.listVaultEntries(currentFolder)
         refreshPending = false
@@ -78,16 +86,32 @@ Page {
     }
 
     function openNote(path) {
-        var result = vault.readNote(path)
-        if (result.ok) {
-            pageStack.push(notePage, {
-                notePath: path,
-                noteContent: result.content,
-                applicationWindow: vaultBrowserPage.applicationWindow
-            })
-        } else {
-            scanStatus = result.error
-            console.warn("[VaultBrowserPage] Unable to open note:", result.error)
+        noteRequestId++
+        pageStack.push(notePage, {
+            notePath: path,
+            noteLoading: true,
+            applicationWindow: vaultBrowserPage.applicationWindow
+        })
+        vault.readNoteAsync(path, noteRequestId)
+    }
+
+    Connections {
+        target: vault
+        onReadNoteCompleted: {
+            if (requestId !== vaultBrowserPage.noteRequestId) return
+            if (result.ok) {
+                if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath) {
+                    pageStack.currentPage.noteContent = result.content
+                    pageStack.currentPage.savedContent = result.content
+                    pageStack.currentPage.baselineContent = result.content
+                    pageStack.currentPage.noteLoading = false
+                }
+            } else {
+                vaultBrowserPage.scanStatus = result.error
+                console.warn("[VaultBrowserPage] Unable to open note:", result.error)
+                if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath)
+                    pageStack.pop()
+            }
         }
     }
 
@@ -187,6 +211,8 @@ Page {
         contentHeight: height
 
         PullDownMenu {
+            busy: vaultBrowserPage.searchLoading
+
             MenuItem {
                 text: "Settings"
                 onClicked: pageStack.push(settingsPage, {
@@ -233,21 +259,13 @@ Page {
                     width: parent.width
                     placeholderText: "Search notes"
                     onTextChanged: {
+                        vaultBrowserPage.searchRequestId++
                         vaultBrowserPage.searchQuery = text
                         vaultBrowserPage.searchLoading = vaultBrowserPage.searchActive
                         searchTimer.restart()
                     }
                     rightItem: Row {
                         width: implicitWidth
-                        spacing: Theme.paddingSmall
-                        BusyIndicator {
-                            anchors.verticalCenter: clearSearchButton.verticalCenter
-                            size: BusyIndicatorSize.Small
-                            width: Theme.iconSizeSmall
-                            height: Theme.iconSizeSmall
-                            running: vaultBrowserPage.searchLoading
-                            visible: running
-                        }
                         IconButton {
                             id: clearSearchButton
                             icon.source: "image://theme/icon-m-clear"
@@ -358,21 +376,28 @@ Page {
             }
 
             var query = vaultBrowserPage.searchQuery.trim()
-            var result = vault.searchNotes(query)
+            vaultBrowserPage.refreshPending = false
+            vault.searchNotesAsync(query, vaultBrowserPage.searchRequestId)
+        }
+    }
+
+    Connections {
+        target: vault
+        onSearchNotesCompleted: {
+            if (requestId !== vaultBrowserPage.searchRequestId
+                    || query !== vaultBrowserPage.searchQuery.trim()) return
             vaultBrowserPage.searchLoading = false
             if (!result.ok) {
-                vaultBrowserPage.refreshPending = false
-                vaultBrowserPage.updateNotes([], true)
-                scanStatus = result.error
+                vaultBrowserPage.replaceNotes([], true)
+                vaultBrowserPage.scanStatus = result.error
                 console.warn("[VaultBrowserPage] Note search failed:", result.error)
                 return
             }
             var matches = result.matches
-            vaultBrowserPage.refreshPending = false
             for (var i = 0; i < matches.length; i++)
                 matches[i].excerpt = matches[i].excerpt || ""
-            vaultBrowserPage.updateNotes(matches, true)
-            scanStatus = matches.length
+            vaultBrowserPage.replaceNotes(matches, true)
+            vaultBrowserPage.scanStatus = matches.length
                     ? matches.length + " matches across vault"
                     : "No matching notes"
             console.debug("[VaultBrowserPage] Note search completed; matches:", matches.length)
@@ -526,6 +551,7 @@ Page {
                     width: parent.width
                     text: inputDialog.initialText
                     placeholderText: inputDialog.pathPlaceholder
+                    label: "Name or path"
                     onTextChanged: inputDialog.updateDestination()
                     EnterKey.onClicked: inputDialog.accept()
                 }

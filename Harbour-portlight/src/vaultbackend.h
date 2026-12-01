@@ -22,8 +22,9 @@ public:
     Q_INVOKABLE void unwatchNote();
 
     Q_INVOKABLE QVariantMap listVaultEntries(const QString &relativeFolder) const;
-    Q_INVOKABLE QVariantMap searchNotes(const QString &query) const;
+    Q_INVOKABLE void searchNotesAsync(const QString &query, int requestId);
     Q_INVOKABLE QVariantMap readNote(const QString &relativePath) const;
+    Q_INVOKABLE void readNoteAsync(const QString &relativePath, int requestId);
     Q_INVOKABLE QString imageUrl(const QString &relativePath) const;
     Q_INVOKABLE QString resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const;
     Q_INVOKABLE QVariantMap writeNote(const QString &relativePath, const QString &content,
@@ -45,6 +46,8 @@ private:
 signals:
     void folderChanged();
     void noteChanged(const QString &relativePath);
+    void searchNotesCompleted(int requestId, const QString &query, const QVariantMap &result);
+    void readNoteCompleted(int requestId, const QString &relativePath, const QVariantMap &result);
     void vaultPathChanged();
 };
 

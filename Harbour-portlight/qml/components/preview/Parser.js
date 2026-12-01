@@ -1,10 +1,22 @@
-.pragma library
+function matchHeading(line) {
+    return /^ {0,3}(#{1,6})(?:[ \t]+|$)(.*)$/.exec(line)
+}
 
-.import "HeadingBlock.js" as HeadingBlock
-.import "ListBlock.js" as ListBlock
-.import "QuoteBlock.js" as QuoteBlock
-.import "RuleBlock.js" as RuleBlock
-.import "ChecklistItem.js" as ChecklistItem
+function matchHorizontalRule(line) {
+    return /^ {0,3}(?:-{3,}|_{3,}|\*{3,})[ \t]*$/.test(line)
+}
+
+function matchList(line) {
+    return /^([ \t]*)([-+*]|\d+[.)])[ \t]+(.*)$/.exec(line)
+}
+
+function matchQuote(line) {
+    return /^ {0,3}((?:>[ \t]?)+)(.*)$/.exec(line)
+}
+
+function matchTask(source) {
+    return /^\[([ xX])\][ \t]*(.*)$/.exec(source)
+}
 
 function parseBlocks(value) {
     var parsed = []
@@ -65,10 +77,10 @@ function parseBlocks(value) {
         var contentEnd = lineEnd
         if (contentEnd > lineStart && value.charAt(contentEnd - 1) === "\r") contentEnd--
         var line = value.substring(lineStart, contentEnd)
-        var heading = HeadingBlock.matchHeading(line)
-        var horizontalRule = RuleBlock.matchHorizontalRule(line)
-        var list = ListBlock.matchList(line)
-        var quote = QuoteBlock.matchQuote(line)
+        var heading = matchHeading(line)
+        var horizontalRule = matchHorizontalRule(line)
+        var list = matchList(line)
+        var quote = matchQuote(line)
 
         if (fence) {
             var closeFence = new RegExp("^ {0,3}" + fence.marker.charAt(0) + "{" + fence.marker.length + ",}\\s*$")
@@ -205,7 +217,7 @@ function parseBlocks(value) {
                 paragraphStart = -1
             }
             var indentation = list[1].replace(/\t/g, "    ").length
-            var task = ChecklistItem.matchTask(list[3])
+            var task = matchTask(list[3])
             if (listStart < 0) listStart = lineStart
             listEnd = contentEnd
             listItems.push({
@@ -249,4 +261,11 @@ function parseBlocks(value) {
     if (!parsed.length)
         parsed.push({ start: 0, end: value.length, source: value, type: "paragraph" })
     return parsed
+}
+
+WorkerScript.onMessage = function(message) {
+    WorkerScript.sendMessage({
+        requestId: message.requestId,
+        blocks: parseBlocks(message.text)
+    })
 }

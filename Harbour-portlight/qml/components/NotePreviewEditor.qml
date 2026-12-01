@@ -1,7 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "preview"
-import "preview/Parser.js" as Parser
 import "preview/ListBlock.js" as ListMatcher
 import "preview/ChecklistItem.js" as ChecklistMatcher
 import "preview/InlineMarkdown.js" as InlineMarkdown
@@ -20,8 +19,12 @@ Item {
     property int activeIndex: -1
     property int activeBlockEnd: -1
     property bool toolbarForTextEditing: false
+    property bool parsing: false
+    property bool previewReady: false
+    property bool initialized: false
+    property int parseRequestId: 0
     property real implicitContentHeight: titleField.implicitHeight + contentColumn.implicitHeight
-                                         + statusLabel.implicitHeight
+                                         + parseStatus.height + statusLabel.implicitHeight
 
     signal textEdited(string text)
     signal titleEdited(string title)
@@ -29,6 +32,13 @@ Item {
 
     function resetTitle() {
         titleField.text = notePreviewEditor.title
+    }
+
+    function parseSource() {
+        parseRequestId++
+        previewReady = false
+        parsing = true
+        parserWorker.sendMessage({ requestId: parseRequestId, text: sourceText })
     }
 
     function noteFolder(path) {
@@ -88,7 +98,7 @@ Item {
         sourceText = sourceText.substring(0, item.start)
                    + taskLine
                    + sourceText.substring(item.end)
-        blocks = Parser.parseBlocks(sourceText)
+        parseSource()
         textEdited(sourceText)
     }
 
@@ -121,7 +131,7 @@ Item {
         if (activeIndex < 0) return
         activeIndex = -1
         activeBlockEnd = -1
-        blocks = Parser.parseBlocks(sourceText)
+        parseSource()
     }
 
     function applyAction(action) {
@@ -139,14 +149,31 @@ Item {
             sourceText = text
             activeIndex = -1
             activeBlockEnd = -1
-            blocks = Parser.parseBlocks(text)
+            if (initialized) parseSource()
         }
     }
 
     onTitleChanged: resetTitle()
     Component.onCompleted: {
+        initialized = true
         sourceText = text
-        blocks = Parser.parseBlocks(text)
+        initialParseTimer.start()
+    }
+
+    Timer {
+        id: initialParseTimer
+        interval: 1
+        onTriggered: notePreviewEditor.parseSource()
+    }
+
+    WorkerScript {
+        id: parserWorker
+        source: "preview/Parser.js"
+        onMessage: function(msg) {
+            if (msg.requestId !== notePreviewEditor.parseRequestId) return
+            notePreviewEditor.blocks = msg.blocks
+            notePreviewEditor.parsing = false
+        }
     }
 
     TextField {
@@ -168,13 +195,15 @@ Item {
 
     Column {
         id: contentColumn
-        y: titleField.height
+        y: titleField.height + parseStatus.height
         width: notePreviewEditor.width
         spacing: Theme.paddingMedium
 
         Repeater {
             id: blockRepeater
             model: notePreviewEditor.blocks
+            enabled: !notePreviewEditor.parsing
+            onItemAdded: notePreviewEditor.previewReady = true
 
             delegate: Item {
                 id: blockItem
@@ -306,6 +335,17 @@ Item {
                 }
             }
         }
+    }
+
+    Label {
+        id: parseStatus
+        x: Theme.horizontalPageMargin
+        y: titleField.height
+        width: notePreviewEditor.width - Theme.horizontalPageMargin * 2
+        height: visible ? implicitHeight : 0
+        visible: notePreviewEditor.parsing || !notePreviewEditor.previewReady
+        text: "Rendering preview…"
+        color: Theme.secondaryHighlightColor
     }
 
     Label {

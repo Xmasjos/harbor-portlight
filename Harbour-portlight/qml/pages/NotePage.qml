@@ -16,6 +16,7 @@ Page {
     property bool conflictDialogOpen: false
     property var applicationWindow
     property bool quickCapture: false
+    property bool noteLoading: false
     property string editorMode: "preview"
 
     function noteFolder(path) {
@@ -160,7 +161,6 @@ Page {
     }
     Component.onCompleted: {
         notePage.savedContent = notePage.noteContent
-        refreshBaseline()
         if (visible && vault) vault.watchNote(notePath)
     }
     Component.onDestruction: {
@@ -201,9 +201,16 @@ Page {
             id: column
             width: notePage.width
             spacing: Theme.paddingMedium
+                Label {
+                    visible: notePage.noteLoading
+                    width: parent.width
+                    text: "Loading note…"
+                    horizontalAlignment: Text.AlignHCenter
+                }
             Loader {
                 id: sourceEditorLoader
-                active: notePage.editorMode === "source"
+                    active: notePage.status === PageStatus.Active
+                            && !notePage.noteLoading && notePage.editorMode === "source"
                 visible: active
                 width: parent.width
                 height: active
@@ -223,7 +230,8 @@ Page {
             }
             Loader {
                 id: previewEditorLoader
-                active: notePage.editorMode === "preview"
+                    active: notePage.status === PageStatus.Active
+                            && !notePage.noteLoading && notePage.editorMode === "preview"
                 visible: active
                 width: parent.width
                 height: active
