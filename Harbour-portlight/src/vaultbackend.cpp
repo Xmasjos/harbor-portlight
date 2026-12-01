@@ -423,6 +423,61 @@ QString VaultBackend::resolveImageUrl(const QString &relativePath, bool allowFil
     return match.isEmpty() ? QString() : imageUrl(match);
 }
 
+QVariantMap VaultBackend::importImage(const QString &sourcePath,
+                                      const QString &relativeFolder) const
+{
+    const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
+    const QFileInfo sourceInfo(sourcePath);
+    const QString source = sourceInfo.canonicalFilePath();
+    const QFileInfo sourceFile(source);
+    if (root.isEmpty() || source.isEmpty() || !sourceFile.isFile()
+            || !sourceFile.isReadable() || !isImageFile(sourceFile)) {
+        return {{QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("Selected file is not a readable image")}};
+    }
+
+    if (isWithinVault(root, source)) {
+        return {{QStringLiteral("ok"), true},
+                {QStringLiteral("path"), QDir(root).relativeFilePath(source)}};
+    }
+
+    const QString folder = relativeFolder.isEmpty()
+            ? root : safeFolderPath(m_vaultPath, relativeFolder);
+    if (folder.isEmpty()) {
+        return {{QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("Image destination folder is invalid")}};
+    }
+
+    QString fileName = sourceFile.fileName();
+    fileName.replace(QLatin1Char('<'), QLatin1Char('_'));
+    fileName.replace(QLatin1Char('>'), QLatin1Char('_'));
+    QFileInfo nameInfo(fileName);
+    QString baseName = nameInfo.completeBaseName();
+    const QString suffix = nameInfo.suffix();
+    if (baseName.isEmpty()) baseName = QStringLiteral("image");
+
+    // shortcut: stop after 999 collisions; raise if vaults hit this filename limit.
+    for (int index = 0; index < 1000; ++index) {
+        const QString candidate = baseName
+                + (index ? QStringLiteral(" %1").arg(index) : QString())
+                + (suffix.isEmpty() ? QString() : QStringLiteral(".") + suffix);
+        const QString destination = QDir(folder).filePath(candidate);
+        const QFileInfo destinationInfo(destination);
+        if (destinationInfo.exists() || destinationInfo.isSymLink()) continue;
+        if (!QFile::copy(source, destination)) {
+            qCWarning(lcStorage) << "Unable to import image";
+            return {{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), QStringLiteral("Image could not be copied into the vault")}};
+        }
+        qCDebug(lcStorage) << "Image imported";
+        return {{QStringLiteral("ok"), true},
+                {QStringLiteral("path"), QDir(root).relativeFilePath(destination)}};
+    }
+
+    return {{QStringLiteral("ok"), false},
+            {QStringLiteral("error"), QStringLiteral("Unable to find an unused image filename")}};
+}
+
 QVariantMap VaultBackend::writeNote(const QString &relativePath, const QString &content,
                                     const QString &expectedContent) const
 {

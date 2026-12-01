@@ -20,7 +20,6 @@ Item {
     property int activeBlockEnd: -1
     property bool toolbarForTextEditing: false
     property bool toolbarActionPending: false
-    property int toolbarActionIndex: -1
     property bool parsing: false
     property bool previewReady: false
     property bool initialized: false
@@ -132,6 +131,7 @@ Item {
 
     function finishEditing() {
         if (activeIndex < 0) return
+        toolbarActionPending = false
         activeIndex = -1
         activeBlockEnd = -1
         parseSource()
@@ -140,13 +140,34 @@ Item {
     function applyAction(action) {
         if (activeIndex < 0) return
         var editArea = blockRepeater.itemAt(activeIndex).editorArea
-        toolbarActionPending = true
-        toolbarActionIndex = activeIndex
-        toolbarActionExpiryTimer.start()
+        console.log("[DEBUG-select-5b21] before action=" + action
+                    + " length=" + editArea.text.length
+                    + " start=" + editArea.selectionStart
+                    + " end=" + editArea.selectionEnd
+                    + " cursor=" + editArea.cursorPosition)
         var result = MarkdownEditing.apply(editArea.text, editArea.selectionStart,
                                            editArea.selectionEnd, action)
+        console.log("[DEBUG-select-5b21] result length=" + result.text.length
+                    + " start=" + result.start + " end=" + result.end)
         editArea.text = result.text
+        console.log("[DEBUG-select-5b21] after text length=" + editArea.text.length
+                    + " start=" + editArea.selectionStart
+                    + " end=" + editArea.selectionEnd
+                    + " cursor=" + editArea.cursorPosition)
         editArea.select(result.start, result.end)
+        console.log("[DEBUG-select-5b21] after select start=" + editArea.selectionStart
+                    + " end=" + editArea.selectionEnd
+                    + " cursor=" + editArea.cursorPosition)
+        toolbarActionPending = true
+    }
+
+    function selectionRange() {
+        if (activeIndex < 0)
+            return { start: sourceText.length, end: sourceText.length }
+        var block = blocks[activeIndex]
+        var editArea = blockRepeater.itemAt(activeIndex).editorArea
+        return { start: block.start + editArea.selectionStart,
+                 end: block.start + editArea.selectionEnd }
     }
 
     onTextChanged: {
@@ -169,27 +190,6 @@ Item {
         id: initialParseTimer
         interval: 1
         onTriggered: notePreviewEditor.parseSource()
-    }
-
-    Timer {
-        id: restoreEditorFocusTimer
-        interval: 100
-        onTriggered: {
-            if (notePreviewEditor.toolbarActionPending
-                    && notePreviewEditor.activeIndex === notePreviewEditor.toolbarActionIndex) {
-                var editArea = blockRepeater.itemAt(notePreviewEditor.activeIndex).editorArea
-                editArea.forceActiveFocus()
-            }
-        }
-    }
-
-    Timer {
-        id: toolbarActionExpiryTimer
-        interval: 250
-        onTriggered: {
-            notePreviewEditor.toolbarActionPending = false
-            notePreviewEditor.toolbarActionIndex = -1
-        }
     }
 
     WorkerScript {
@@ -335,17 +335,15 @@ Item {
                         }
                     }
                     onActiveFocusChanged: {
-                        if (activeFocus && notePreviewEditor.toolbarActionPending) {
-                            toolbarActionExpiryTimer.stop()
+                        if (!activeFocus && notePreviewEditor.toolbarActionPending) {
                             notePreviewEditor.toolbarActionPending = false
-                            notePreviewEditor.toolbarActionIndex = -1
-                        } else if (!activeFocus && notePreviewEditor.toolbarActionPending
-                                   && notePreviewEditor.activeIndex
-                                      === notePreviewEditor.toolbarActionIndex) {
-                            restoreEditorFocusTimer.start()
+                            forceActiveFocus()
+                            Qt.inputMethod.show()
                         }
                     }
                     onTextChanged: {
+                        if (notePreviewEditor.toolbarActionPending)
+                            notePreviewEditor.toolbarActionPending = false
                         if (!blockItem.editing || expandingTaskItem) return
 
                         var newlinePosition = notePreviewEditor.insertedNewlinePosition(

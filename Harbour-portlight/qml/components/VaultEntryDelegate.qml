@@ -5,6 +5,7 @@ ListItem {
     id: entryDelegate
     property var entry
     property bool searchActive: false
+    property bool actionsEnabled: true
     property string iconName: ""
     property var renameCallback
     property var copyCallback
@@ -15,6 +16,7 @@ ListItem {
     contentHeight: resultColumn.height + 2 * Theme.paddingMedium
 
     menu: ContextMenu {
+        visible: entryDelegate.actionsEnabled
         MenuItem {
             text: "Rename"
             onClicked: entryDelegate.renameCallback(entryDelegate.entry)

@@ -97,6 +97,7 @@ ApplicationWindow {
                 notePath: path,
                 noteContent: "",
                 applicationWindow: app,
+                vaultBrowserPageComponent: vaultBrowserPageFactory,
                 quickCapture: true
             })
             app.activate()
@@ -118,7 +119,8 @@ ApplicationWindow {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                applicationWindow: app
+                applicationWindow: app,
+                vaultBrowserPageComponent: vaultBrowserPageFactory
             })
             app.activate()
         }

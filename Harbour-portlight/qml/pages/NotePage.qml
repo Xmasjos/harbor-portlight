@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 import "../components"
 
 Page {
@@ -15,9 +16,14 @@ Page {
     property bool externalChangeDetected: false
     property bool conflictDialogOpen: false
     property var applicationWindow
+    property Component vaultBrowserPageComponent
     property bool quickCapture: false
     property bool noteLoading: false
     property string editorMode: "preview"
+    property int noteContentRevision: 0
+    property int imageInsertionStart: -1
+    property int imageInsertionEnd: -1
+    property int imageInsertionRevision: -1
 
     function noteFolder(path) {
         var slash = path.lastIndexOf("/")
@@ -126,10 +132,93 @@ Page {
     }
 
     function applyEditingAction(action) {
+        if (action === "vaultImage") {
+            openVaultImagePicker()
+            return
+        }
+        if (action === "deviceImage") {
+            openDeviceImagePicker()
+            return
+        }
         if (editorMode === "source" && sourceEditorLoader.item)
             sourceEditorLoader.item.applyAction(action)
         else if (previewEditorLoader.item)
             previewEditorLoader.item.applyAction(action)
+    }
+
+    function rememberImageInsertion() {
+        var editor = editorMode === "source" ? sourceEditorLoader.item : previewEditorLoader.item
+        var range = editor ? editor.selectionRange() : { start: noteContent.length, end: noteContent.length }
+        imageInsertionStart = range.start
+        imageInsertionEnd = range.end
+        imageInsertionRevision = noteContentRevision
+    }
+
+    function clearImageInsertion() {
+        imageInsertionStart = -1
+        imageInsertionEnd = -1
+        imageInsertionRevision = -1
+    }
+
+    function relativeImagePath(path) {
+        var from = noteFolder(notePath).split("/")
+        if (!from[0]) from = []
+        var to = path.split("/")
+        var common = 0
+        while (common < from.length && common < to.length && from[common] === to[common])
+            common++
+        var parts = []
+        for (var i = common; i < from.length; i++) parts.push("..")
+        for (var j = common; j < to.length; j++) parts.push(to[j])
+        return parts.join("/")
+    }
+
+    function insertImage(path) {
+        if (imageInsertionStart < 0 || noteContentRevision !== imageInsertionRevision) {
+            saveStatus = "Image not inserted because the note changed while choosing it"
+            clearImageInsertion()
+            return
+        }
+        var destination = relativeImagePath(path).replace(/\\/g, "\\\\").replace(/>/g, "\\>")
+        var markdown = "![](<" + destination + ">)"
+        noteContent = noteContent.substring(0, imageInsertionStart) + markdown
+                   + noteContent.substring(imageInsertionEnd)
+        clearImageInsertion()
+    }
+
+    function openVaultImagePicker() {
+        rememberImageInsertion()
+        pageStack.push(vaultBrowserPageComponent, {
+            applicationWindow: applicationWindow,
+            vaultBrowserPageComponent: vaultBrowserPageComponent,
+            currentFolder: noteFolder(notePath),
+            imageSelectionMode: true,
+            imageSelectionCallback: function(path) {
+                notePage.insertImage(path)
+                pageStack.pop(notePage)
+            }
+        })
+    }
+
+    function openDeviceImagePicker() {
+        rememberImageInsertion()
+        pageStack.push(deviceImagePicker)
+    }
+
+    function importDeviceImage(path) {
+        if (imageInsertionStart < 0 || noteContentRevision !== imageInsertionRevision) {
+            saveStatus = "Image not imported because the note changed while choosing it"
+            clearImageInsertion()
+            return
+        }
+        var result = vault.importImage(path, noteFolder(notePath))
+        if (!result.ok) {
+            saveStatus = "Image import failed: " + result.error
+            clearImageInsertion()
+            console.warn("[NotePage] Unable to import image:", result.error)
+            return
+        }
+        insertImage(result.path)
     }
 
     function showConflictDialog() {
@@ -138,6 +227,7 @@ Page {
     }
 
     onNoteContentChanged: {
+        noteContentRevision++
         if (applicationWindow.autoSave && noteContent !== savedContent) autoSaveTimer.restart()
         else autoSaveTimer.stop()
     }
@@ -272,6 +362,17 @@ Page {
         y: Math.max(0, Qt.inputMethod.keyboardRectangle.y
                     - notePage.mapToItem(null, 0, 0).y - height)
         onAction: notePage.applyEditingAction(name)
+    }
+
+    Component {
+        id: deviceImagePicker
+        ImagePickerPage {
+            title: "Select image"
+            onSelectedContentPropertiesChanged: {
+                if (selectedContentProperties && selectedContentProperties.filePath)
+                    notePage.importDeviceImage(selectedContentProperties.filePath)
+            }
+        }
     }
 
     Timer {

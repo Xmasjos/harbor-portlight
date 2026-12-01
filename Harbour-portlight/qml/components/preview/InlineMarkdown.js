@@ -56,7 +56,14 @@ function findClosing(source, start, openCharacter, closeCharacter) {
 function parseInlineDestination(value) {
     value = value.trim()
     if (value.charAt(0) === "<") {
-        var close = value.indexOf(">")
+        var close = -1
+        for (var i = 1; i < value.length; i++) {
+            if (value.charAt(i) === "\\") i++
+            else if (value.charAt(i) === ">") {
+                close = i
+                break
+            }
+        }
         if (close >= 0)
             return { destination: value.substring(1, close),
                      title: value.substring(close + 1).trim() }
@@ -69,7 +76,7 @@ function parseInlineDestination(value) {
 
 function resolveDestination(destination, baseFolder, resolveVaultPath) {
     if (!destination) return ""
-    destination = destination.replace(/\\([()[\]{}])/g, "$1")
+    destination = destination.replace(/\\([()[\]{}<>\\])/g, "$1")
 
     if (/^(?:https?:|mailto:|tel:|#)/i.test(destination))
         return destination

@@ -7,6 +7,7 @@ function apply(source, start, end, action) {
 
     if (action === "bold") { open = "**"; close = "**" }
     else if (action === "italic") { open = "*"; close = "*" }
+    else if (action === "strikethrough") { open = "~~"; close = "~~" }
     else if (action === "underline") { open = "<u>"; close = "</u>" }
     else if (action === "code") { open = "`"; close = "`" }
     else if (action === "link") { open = "["; close = "](url)" }

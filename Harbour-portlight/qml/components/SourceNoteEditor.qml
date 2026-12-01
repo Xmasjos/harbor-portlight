@@ -28,6 +28,10 @@ Item {
         noteText.forceActiveFocus()
     }
 
+    function selectionRange() {
+        return { start: noteText.selectionStart, end: noteText.selectionEnd }
+    }
+
     onTextChanged: {
         if (noteText.text !== text) noteText.text = text
     }

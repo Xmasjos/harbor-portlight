@@ -14,6 +14,8 @@ Page {
     property bool searchActive: searchQuery.trim().length >= 2
     property bool searchLoading: false
     property bool refreshPending: true
+    property bool imageSelectionMode: false
+    property var imageSelectionCallback
     property int searchRequestId: 0
     property int noteRequestId: 0
     property string folderTitle: currentFolder.length
@@ -75,14 +77,19 @@ Page {
         }
 
         var entries = []
+        var imageCount = 0
         for (var i = 0; i < result.entries.length; i++) {
             var entry = result.entries[i]
+            if (imageSelectionMode && entry.type !== "folder" && entry.type !== "image") continue
             if (entry.type === "unsupported" && !applicationWindow.showUnsupportedFiles) continue
+            if (entry.type === "image") imageCount++
             entry.excerpt = entry.excerpt || ""
             entries.push(entry)
         }
         updateNotes(entries, resetPosition)
-        scanStatus = entries.length + " items"
+        scanStatus = imageSelectionMode
+                ? (imageCount ? imageCount + " images" : "No images in this folder")
+                : entries.length + " items"
     }
 
     function openNote(path) {
@@ -90,7 +97,8 @@ Page {
         pageStack.push(notePage, {
             notePath: path,
             noteLoading: true,
-            applicationWindow: vaultBrowserPage.applicationWindow
+            applicationWindow: vaultBrowserPage.applicationWindow,
+            vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
         })
         vault.readNoteAsync(path, noteRequestId)
     }
@@ -138,7 +146,8 @@ Page {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                applicationWindow: vaultBrowserPage.applicationWindow
+                applicationWindow: vaultBrowserPage.applicationWindow,
+                vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
             })
         } else {
             scanStatus = result.error
@@ -215,12 +224,14 @@ Page {
 
             MenuItem {
                 text: "Settings"
+                visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: pageStack.push(settingsPage, {
                     applicationWindow: vaultBrowserPage.applicationWindow
                 })
             }
             MenuItem {
                 text: applicationWindow.showUnsupportedFiles ? "Hide unsupported files" : "Show unsupported files"
+                visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: {
                     applicationWindow.showUnsupportedFiles = !applicationWindow.showUnsupportedFiles
                     if (!vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
@@ -228,6 +239,7 @@ Page {
             }
             MenuItem {
                 text: "Create folder"
+                visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: vaultBrowserPage.askPath("New folder", "", "Folder name or vault path", function(name, dialog) {
                     var path = vaultBrowserPage.currentFolder.length ? vaultBrowserPage.currentFolder + "/" + name : name
                     var result = vault.createFolder(path)
@@ -237,7 +249,13 @@ Page {
             }
             MenuItem {
                 text: "Create note"
+                visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: vaultBrowserPage.createUntitledNote()
+            }
+            MenuItem {
+                text: "Cancel image selection"
+                visible: vaultBrowserPage.imageSelectionMode
+                onClicked: pageStack.pop()
             }
         }
 
@@ -251,12 +269,14 @@ Page {
                 width: parent.width
                 height: implicitHeight
                 PageHeader {
-                    title: vaultBrowserPage.folderTitle
+                    title: vaultBrowserPage.imageSelectionMode
+                            ? "Choose image" : vaultBrowserPage.folderTitle
                     description: vaultBrowserPage.currentFolder.length ? vaultBrowserPage.currentFolder : "Vault root"
                 }
                 SearchField {
                     id: searchField
                     width: parent.width
+                    visible: !vaultBrowserPage.imageSelectionMode
                     placeholderText: "Search notes"
                     onTextChanged: {
                         vaultBrowserPage.searchRequestId++
@@ -301,6 +321,7 @@ Page {
                     width: listView.width
                     searchActive: vaultBrowserPage.searchActive
                     iconName: vaultBrowserPage.iconForEntry(entry)
+                    actionsEnabled: !vaultBrowserPage.imageSelectionMode
                     renameCallback: function(entry) {
                         var sourcePath = entry.path
                         var isFolder = entry.type === "folder"
@@ -338,8 +359,14 @@ Page {
                         if (entry.type === "folder") {
                             pageStack.animatorPush(vaultBrowserPageComponent, {
                                 currentFolder: entry.path,
-                                applicationWindow: vaultBrowserPage.applicationWindow
+                                applicationWindow: vaultBrowserPage.applicationWindow,
+                                vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent,
+                                imageSelectionMode: vaultBrowserPage.imageSelectionMode,
+                                imageSelectionCallback: vaultBrowserPage.imageSelectionCallback
                             })
+                        } else if (vaultBrowserPage.imageSelectionMode && entry.type === "image") {
+                            if (typeof vaultBrowserPage.imageSelectionCallback === "function")
+                                vaultBrowserPage.imageSelectionCallback(entry.path)
                         } else if (entry.type === "image") {
                             vaultBrowserPage.openImage(entry.path)
                         } else if (entry.type === "note") {

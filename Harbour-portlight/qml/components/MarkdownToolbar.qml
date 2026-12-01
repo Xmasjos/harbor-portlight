@@ -4,6 +4,21 @@ import Sailfish.Silica 1.0
 Item {
     id: toolbar
     property bool toolbarEnabled: true
+    property string openMenu: ""
+    property var listMenuItems: [
+        { text: "Checkbox list", action: "task" },
+        { text: "Bullet list", action: "bullet" },
+        { text: "Numbered list", action: "numbered" }
+    ]
+    property var moreMenuItems: [
+        { text: "Underline", action: "underline" },
+        { text: "Heading", action: "heading" },
+        { text: "Code", action: "code" },
+        { text: "Code block", action: "codeblock" },
+        { text: "Quote", action: "quote" },
+        { text: "Image from vault", action: "vaultImage" },
+        { text: "Image from device", action: "deviceImage" }
+    ]
     signal action(string name)
     width: parent ? parent.width : 0
     height: Theme.itemSizeExtraSmall + Theme.paddingSmall
@@ -16,6 +31,15 @@ Item {
 
     transform: Translate { y: (1 - toolbar.opacity) * Theme.paddingSmall }
 
+    function triggerAction(name) {
+        openMenu = ""
+        action(name)
+    }
+
+    onToolbarEnabledChanged: {
+        if (!toolbarEnabled) openMenu = ""
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Qt.lighter(Theme.highlightDimmerColor, 1.3)
@@ -27,7 +51,7 @@ Item {
 
         BackgroundItem {
             id: boldKey
-            width: parent.width / 5
+            width: parent.width / 6
             height: parent.height
             highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
@@ -42,11 +66,11 @@ Item {
                 font.bold: true
                 color: boldKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
-            onClicked: toolbar.action("bold")
+            onClicked: toolbar.triggerAction("bold")
         }
         BackgroundItem {
             id: italicKey
-            width: parent.width / 5
+            width: parent.width / 6
             height: parent.height
             highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
@@ -61,11 +85,30 @@ Item {
                 font.italic: true
                 color: italicKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
-            onClicked: toolbar.action("italic")
+            onClicked: toolbar.triggerAction("italic")
+        }
+        BackgroundItem {
+            id: strikeKey
+            width: parent.width / 6
+            height: parent.height
+            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+            Rectangle {
+                anchors.fill: parent
+                radius: 0
+                color: strikeKey.highlighted ? strikeKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+            }
+            Label {
+                anchors.centerIn: parent
+                text: "~"
+                font.pixelSize: Theme.fontSizeSmall
+                font.italic: true
+                color: strikeKey.highlighted ? Theme.highlightColor : Theme.primaryColor
+            }
+            onClicked: toolbar.triggerAction("strikethrough")
         }
         BackgroundItem {
             id: linkKey
-            width: parent.width / 5
+            width: parent.width / 6
             height: parent.height
             highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
@@ -80,11 +123,11 @@ Item {
                 height: width
                 color: linkKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
-            onClicked: toolbar.action("link")
+            onClicked: toolbar.triggerAction("link")
         }
         BackgroundItem {
             id: taskKey
-            width: parent.width / 5
+            width: parent.width / 6
             height: parent.height
             highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
@@ -99,11 +142,11 @@ Item {
                 height: width
                 color: taskKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
-            onClicked: toolbar.action("task")
+            onClicked: toolbar.openMenu = toolbar.openMenu === "lists" ? "" : "lists"
         }
         BackgroundItem {
             id: moreKey
-            width: parent.width / 5
+            width: parent.width / 6
             height: parent.height
             highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
@@ -118,18 +161,45 @@ Item {
                 height: width
                 color: moreKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
-            onClicked: moreMenu.open(moreKey)
+            onClicked: toolbar.openMenu = toolbar.openMenu === "more" ? "" : "more"
         }
     }
 
-    ContextMenu {
-        id: moreMenu
-        MenuItem { text: "Underline"; onClicked: toolbar.action("underline") }
-        MenuItem { text: "Heading"; onClicked: toolbar.action("heading") }
-        MenuItem { text: "Code"; onClicked: toolbar.action("code") }
-        MenuItem { text: "Code block"; onClicked: toolbar.action("codeblock") }
-        MenuItem { text: "Quote"; onClicked: toolbar.action("quote") }
-        MenuItem { text: "Bullet list"; onClicked: toolbar.action("bullet") }
-        MenuItem { text: "Numbered list"; onClicked: toolbar.action("numbered") }
+    Rectangle {
+        id: menuPanel
+        z: 1
+        width: toolbar.width
+        height: menuRows.height
+        y: -height
+        visible: toolbar.openMenu !== ""
+        color: Theme.rgba(Theme.overlayBackgroundColor, 1.0)
+
+        Column {
+            id: menuRows
+            width: parent.width
+
+            Repeater {
+                model: toolbar.openMenu === "lists"
+                       ? toolbar.listMenuItems : toolbar.moreMenuItems
+
+                delegate: BackgroundItem {
+                    width: menuRows.width
+                    height: Theme.itemSizeSmall
+                    highlightedColor: Theme.rgba(Theme.highlightBackgroundColor,
+                                                 Theme.highlightBackgroundOpacity)
+
+                    Label {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.horizontalPageMargin
+                        verticalAlignment: Text.AlignVCenter
+                        text: modelData.text
+                        color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+
+                    onClicked: toolbar.triggerAction(modelData.action)
+                }
+            }
+        }
     }
 }
