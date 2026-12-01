@@ -354,7 +354,8 @@ Item {
         y: contentColumn.y + contentColumn.height
         width: notePreviewEditor.width - Theme.horizontalPageMargin * 2
         text: notePreviewEditor.status
-        color: Theme.highlightColor
+        color: Theme.secondaryColor
+        font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.Wrap
     }
 
