@@ -6,4 +6,5 @@
 - When lasting concepts, architecture, or workflows change, update relevant harness docs (glossary, instructions, skills) if useful; skip implementation details.
 - Do not run project builds unless the user explicitly asks; build outputs are not used in this workflow.
 - For Sailfish APIs, consult the [Sailfish app docs](https://docs.sailfishos.org/Develop/Apps/) and [Silica API docs](https://sailfishos.org/develop/docs/silica).
-- Use Qt docs matching the active Sailfish SDK: 5.6.3
+- Target Sailfish OS, Sailfish Silica, Qt 5.6.3.
+- Use documentation matching the active Sailfish SDK.

@@ -1,0 +1,19 @@
+---
+name: sailfish-development
+description: Use when developing or reviewing Sailfish OS applications, QML, Silica, and related components.
+---
+
+
+- For QML and Silica development, see the `qml` skill.
+- For theming and styling, see the `sailfish-theming` skill.
+- Follow Sailfish packaging and Harbour requirements.
+- Verify QML imports, types and APIs against the target SDK.
+- Prefer Silica components over generic Qt Quick Controls.
+
+# References
+
+- Qt compatibility: `references/compatibility-qt56.md`
+- Silica UI: `references/silica-ui.md`
+- QML and C++: `references/qml-and-cpp.md`
+- Build and packaging: `references/build-and-packaging.md`
+- Validation: `references/validation-and-debugging.md`
