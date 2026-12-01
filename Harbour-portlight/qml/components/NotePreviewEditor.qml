@@ -19,7 +19,6 @@ Item {
     property int activeIndex: -1
     property int activeBlockEnd: -1
     property bool toolbarForTextEditing: false
-    property bool toolbarActionPending: false
     property bool parsing: false
     property bool previewReady: false
     property bool initialized: false
@@ -131,7 +130,6 @@ Item {
 
     function finishEditing() {
         if (activeIndex < 0) return
-        toolbarActionPending = false
         activeIndex = -1
         activeBlockEnd = -1
         parseSource()
@@ -140,25 +138,12 @@ Item {
     function applyAction(action) {
         if (activeIndex < 0) return
         var editArea = blockRepeater.itemAt(activeIndex).editorArea
-        console.log("[DEBUG-select-5b21] before action=" + action
-                    + " length=" + editArea.text.length
-                    + " start=" + editArea.selectionStart
-                    + " end=" + editArea.selectionEnd
-                    + " cursor=" + editArea.cursorPosition)
         var result = MarkdownEditing.apply(editArea.text, editArea.selectionStart,
                                            editArea.selectionEnd, action)
-        console.log("[DEBUG-select-5b21] result length=" + result.text.length
-                    + " start=" + result.start + " end=" + result.end)
         editArea.text = result.text
-        console.log("[DEBUG-select-5b21] after text length=" + editArea.text.length
-                    + " start=" + editArea.selectionStart
-                    + " end=" + editArea.selectionEnd
-                    + " cursor=" + editArea.cursorPosition)
         editArea.select(result.start, result.end)
-        console.log("[DEBUG-select-5b21] after select start=" + editArea.selectionStart
-                    + " end=" + editArea.selectionEnd
-                    + " cursor=" + editArea.cursorPosition)
-        toolbarActionPending = true
+        editArea.forceActiveFocus()
+        Qt.inputMethod.show()
     }
 
     function selectionRange() {
@@ -334,16 +319,7 @@ Item {
                             forceActiveFocus()
                         }
                     }
-                    onActiveFocusChanged: {
-                        if (!activeFocus && notePreviewEditor.toolbarActionPending) {
-                            notePreviewEditor.toolbarActionPending = false
-                            forceActiveFocus()
-                            Qt.inputMethod.show()
-                        }
-                    }
                     onTextChanged: {
-                        if (notePreviewEditor.toolbarActionPending)
-                            notePreviewEditor.toolbarActionPending = false
                         if (!blockItem.editing || expandingTaskItem) return
 
                         var newlinePosition = notePreviewEditor.insertedNewlinePosition(

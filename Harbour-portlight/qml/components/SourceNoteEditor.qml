@@ -26,6 +26,7 @@ Item {
         noteText.text = result.text
         noteText.select(result.start, result.end)
         noteText.forceActiveFocus()
+        Qt.inputMethod.show()
     }
 
     function selectionRange() {
