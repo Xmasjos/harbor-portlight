@@ -18,9 +18,16 @@ CODEMIRROR_BUNDLE = qml/editor/assets/codemirror.bundle.js
 !exists($$CODEMIRROR_BUNDLE): error("Missing $$CODEMIRROR_BUNDLE. Run npm ci && npm run build from ../portlight-codemirror-editor.")
 
 SOURCES += src/main.cpp \
-    src/vaultbackend.cpp
+    src/vaultbackend.cpp \
+    src/vaultsearch.cpp \
+    src/vaultstore.cpp \
+    src/vaultwatchcontroller.cpp
 
-HEADERS += src/vaultbackend.h
+HEADERS += src/vaultbackend.h \
+    src/vaultfileutils.h \
+    src/vaultsearch.h \
+    src/vaultstore.h \
+    src/vaultwatchcontroller.h
 
 DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \

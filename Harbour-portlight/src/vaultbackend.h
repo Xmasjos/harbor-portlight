@@ -2,8 +2,10 @@
 #define VAULTBACKEND_H
 
 #include <QObject>
-#include <QFileSystemWatcher>
 #include <QVariantMap>
+
+#include "vaultstore.h"
+#include "vaultwatchcontroller.h"
 
 class VaultBackend : public QObject
 {
@@ -38,12 +40,12 @@ public:
     Q_INVOKABLE QVariantMap moveFolder(const QString &relativePath, const QString &destinationPath) const;
     Q_INVOKABLE QVariantMap deleteNote(const QString &relativePath) const;
     Q_INVOKABLE QVariantMap copyNote(const QString &relativePath, const QString &destinationPath) const;
+    Q_INVOKABLE QVariantMap renameNote(const QString &relativePath, const QString &title) const;
     Q_INVOKABLE QVariantMap moveNote(const QString &relativePath, const QString &destinationPath) const;
 
 private:
-    QString m_vaultPath;
-    QString m_watchedNotePath;
-    QFileSystemWatcher m_watcher;
+    VaultStore m_store;
+    VaultWatchController m_watchController;
 
 signals:
     void folderChanged();
