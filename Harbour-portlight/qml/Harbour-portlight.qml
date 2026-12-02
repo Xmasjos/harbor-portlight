@@ -18,6 +18,7 @@ ApplicationWindow {
     property alias saveDelay: persistedSettings.saveDelay
     property alias showUnsupportedFiles: persistedSettings.showUnsupportedFiles
     property alias showEditingToolbar: persistedSettings.showEditingToolbar
+    property alias loadRemoteImages: persistedSettings.loadRemoteImages
     property alias quickNoteFolder: persistedSettings.quickNoteFolder
     property alias quickNoteVaultPath: persistedSettings.quickNoteVaultPath
 
@@ -45,6 +46,7 @@ ApplicationWindow {
         property int saveDelay: 3000
         property bool showUnsupportedFiles: false
         property bool showEditingToolbar: true
+        property bool loadRemoteImages: true
         property string quickNoteFolder: "quick-notes"
         property string quickNoteVaultPath: ""
     }

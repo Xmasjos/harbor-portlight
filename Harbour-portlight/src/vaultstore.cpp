@@ -463,9 +463,11 @@ QVariantMap VaultStore::copyNote(const QString &relativePath, const QString &des
 QVariantMap VaultStore::renameNote(const QString &relativePath, const QString &title) const
 {
     QString cleanName = title.trimmed();
-    if (cleanName.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive)) {
-        cleanName.chop(3);
-    }
+    QString extension = QFileInfo(relativePath).suffix();
+    if (extension.isEmpty()) extension = QStringLiteral("md");
+    const QString extensionWithDot = QStringLiteral(".") + extension;
+    if (cleanName.endsWith(extensionWithDot, Qt::CaseInsensitive))
+        cleanName.chop(extensionWithDot.length());
     if (cleanName.isEmpty() || cleanName == QStringLiteral(".")
             || cleanName == QStringLiteral("..")
             || cleanName.contains(QLatin1Char('/'))
@@ -478,11 +480,7 @@ QVariantMap VaultStore::renameNote(const QString &relativePath, const QString &t
         }
     }
 
-    QString fileName = cleanName;
-    const int extensionSeparator = fileName.lastIndexOf(QLatin1Char('.'));
-    if (extensionSeparator < 0 || extensionSeparator == fileName.length() - 1) {
-        fileName += QStringLiteral(".md");
-    }
+    const QString fileName = cleanName + extensionWithDot;
     if (fileName.toUtf8().size() > 255) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Invalid note name")}};
     }

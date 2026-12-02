@@ -310,7 +310,7 @@ Page {
                         ? Math.max(notePage.height, item ? item.implicitContentHeight : notePage.height)
                         : 0
                 sourceComponent: Component {
-                    NotePreviewEditor {
+                    PreviewNoteEditor {
                         width: notePage.width
                         title: notePage.noteFileName(notePage.notePath).replace(/\.md$/i, "")
                         text: notePage.noteContent
@@ -329,23 +329,6 @@ Page {
             }
         }
         VerticalScrollDecorator {}
-    }
-
-    MarkdownToolbar {
-        id: markdownToolbar
-        z: 100
-        property real keyboardToolbarY: Math.max(0, Qt.inputMethod.keyboardRectangle.y
-                                                - notePage.mapToItem(null, 0, 0).y - height)
-        property real lastVisibleKeyboardToolbarY: keyboardToolbarY
-        onKeyboardToolbarYChanged: {
-            if (Qt.inputMethod.visible && Qt.inputMethod.keyboardRectangle.height > 0)
-                lastVisibleKeyboardToolbarY = keyboardToolbarY
-        }
-        toolbarEnabled: notePage.visible && notePage.applicationWindow.showEditingToolbar
-                        && notePage.activeEditorPage && notePage.activeEditorPage.isEditing()
-        x: 0
-        y: Qt.inputMethod.visible ? keyboardToolbarY : lastVisibleKeyboardToolbarY
-        onAction: notePage.applyEditingAction(name)
     }
 
     Component {

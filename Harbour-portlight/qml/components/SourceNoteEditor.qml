@@ -1,6 +1,5 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
-import "MarkdownEditing.js" as MarkdownEditing
 
 Item {
     id: editor
@@ -22,15 +21,6 @@ Item {
 
     function isEditing() {
         return noteTextEditing
-    }
-
-    function applyAction(action) {
-        var result = MarkdownEditing.apply(noteText.text, noteText.selectionStart,
-                                           noteText.selectionEnd, action)
-        noteText.text = result.text
-        noteText.select(result.start, result.end)
-        noteText.forceActiveFocus()
-        Qt.inputMethod.show()
     }
 
     function selectionRange() {

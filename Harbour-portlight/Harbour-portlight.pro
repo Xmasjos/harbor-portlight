@@ -32,26 +32,7 @@ HEADERS += src/vaultbackend.h \
 DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \
     qml/components/VaultEntryDelegate.qml \
-    qml/components/NotePreviewEditor.qml \
-    qml/components/MarkdownToolbar.qml \
-    qml/components/MarkdownEditing.js \
-    qml/components/preview/Parser.js \
-    qml/components/preview/HeadingBlock.js \
-    qml/components/preview/ListBlock.js \
-    qml/components/preview/QuoteBlock.js \
-    qml/components/preview/RuleBlock.js \
-    qml/components/preview/CodeBlock.qml \
-    qml/components/preview/TableBlock.qml \
-    qml/components/preview/ChecklistItem.js \
-    qml/components/preview/InlineMarkdown.js \
-    qml/components/preview/Strikethrough.js \
-    qml/components/preview/Emphasis.js \
-    qml/components/preview/ChecklistItem.qml \
-    qml/components/preview/HeadingBlock.qml \
-    qml/components/preview/TextBlock.qml \
-    qml/components/preview/ListBlock.qml \
-    qml/components/preview/QuoteBlock.qml \
-    qml/components/preview/RuleBlock.qml \
+    qml/components/PreviewNoteEditor.qml \
     qml/components/SourceNoteEditor.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \

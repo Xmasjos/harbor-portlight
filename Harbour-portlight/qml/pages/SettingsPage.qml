@@ -71,6 +71,14 @@ Page {
 
             SectionHeader { text: "Notes" }
             TextSwitch {
+                text: "Load remote images"
+                description: "Allow images linked from the internet to load in notes"
+                automaticCheck: false
+                checked: settingsPage.applicationWindow.loadRemoteImages
+                onClicked: settingsPage.applicationWindow.loadRemoteImages
+                          = !settingsPage.applicationWindow.loadRemoteImages
+            }
+            TextSwitch {
                 text: "Show editing toolbar"
                 description: "Show formatting actions above the keyboard"
                 automaticCheck: false
