@@ -16,6 +16,7 @@ Page {
     property bool externalChangeDetected: false
     property bool conflictDialogOpen: false
     property var applicationWindow
+    property var vaultBackend: vault
     property Component vaultBrowserPageComponent
     property bool quickCapture: false
     property bool noteLoading: false
@@ -317,13 +318,15 @@ Page {
                         status: notePage.editorStatus
                         notePath: notePage.notePath
                         applicationWindow: notePage.applicationWindow
+                        // vault: notePage.vaultBackend
                         onTextEdited: function(value) { notePage.noteContent = value }
                         onTitleEdited: function(value) { notePage.renameNote(value) }
-                        onLinkActivated: function(url) {
-                            if (url.indexOf("file://") === 0 || /^https?:/i.test(url)
-                                    || /^mailto:/i.test(url) || /^tel:/i.test(url))
-                                Qt.openUrlExternally(url)
-                        }
+                        // onLinkActivated: function(url) {
+                        //     if (url.indexOf("file://") === 0 || /^https?:/i.test(url)
+                        //             || /^mailto:/i.test(url) || /^tel:/i.test(url))
+                        //         Qt.openUrlExternally(url)
+                        // }
+                        // onEditingAction: function(action) { notePage.applyEditingAction(action) }
                     }
                 }
             }
