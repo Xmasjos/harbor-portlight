@@ -6,18 +6,18 @@ Item {
     property bool toolbarEnabled: true
     property string openMenu: ""
     property var listMenuItems: [
-        { text: "Checkbox list", action: "task" },
-        { text: "Bullet list", action: "bullet" },
-        { text: "Numbered list", action: "numbered" }
+        { text: "Checkbox list", action: "task", glyph: "☑" },
+        { text: "Bullet list", action: "bullet", glyph: "•" },
+        { text: "Numbered list", action: "numbered", glyph: "1." }
     ]
     property var moreMenuItems: [
-        { text: "Underline", action: "underline" },
-        { text: "Heading", action: "heading" },
-        { text: "Code", action: "code" },
-        { text: "Code block", action: "codeblock" },
-        { text: "Quote", action: "quote" },
-        { text: "Image from vault", action: "vaultImage" },
-        { text: "Image from device", action: "deviceImage" }
+        { text: "Underline", action: "underline", glyph: "U" },
+        { text: "Heading", action: "heading", glyph: "H" },
+        { text: "Code", action: "code", glyph: "<>" },
+        { text: "Code block", action: "codeblock", glyph: "[]" },
+        { text: "Quote", action: "quote", glyph: "\"" },
+        { text: "Image from vault", action: "vaultImage", icon: "image://theme/icon-m-folder" },
+        { text: "Image from device", action: "deviceImage", icon: "image://theme/icon-m-image" }
     ]
     signal action(string name)
     width: parent ? parent.width : 0
@@ -42,7 +42,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.lighter(Theme.highlightDimmerColor, 1.3)
+        color: Theme.highlightDimmerColor
     }
 
     Row {
@@ -53,16 +53,20 @@ Item {
             id: boldKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: boldKey.highlighted ? boldKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: boldKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: boldKey.highlighted ? 0.6 : 0.17
             }
             Label {
                 anchors.centerIn: parent
                 text: "B"
-                font.pixelSize: Theme.fontSizeSmall
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeLarge
                 font.bold: true
                 color: boldKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
@@ -72,16 +76,20 @@ Item {
             id: italicKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: italicKey.highlighted ? italicKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: italicKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: italicKey.highlighted ? 0.6 : 0.17
             }
             Label {
                 anchors.centerIn: parent
                 text: "I"
-                font.pixelSize: Theme.fontSizeSmall
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeLarge
                 font.italic: true
                 color: italicKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
@@ -91,16 +99,20 @@ Item {
             id: strikeKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: strikeKey.highlighted ? strikeKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: strikeKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: strikeKey.highlighted ? 0.6 : 0.17
             }
             Label {
                 anchors.centerIn: parent
                 text: "~"
-                font.pixelSize: Theme.fontSizeSmall
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeLarge
                 font.italic: true
                 color: strikeKey.highlighted ? Theme.highlightColor : Theme.primaryColor
             }
@@ -110,11 +122,14 @@ Item {
             id: linkKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: linkKey.highlighted ? linkKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: linkKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: linkKey.highlighted ? 0.6 : 0.17
             }
             Icon {
                 anchors.centerIn: parent
@@ -129,11 +144,14 @@ Item {
             id: taskKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: taskKey.highlighted ? taskKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: taskKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: taskKey.highlighted ? 0.6 : 0.17
             }
             Icon {
                 anchors.centerIn: parent
@@ -148,11 +166,14 @@ Item {
             id: moreKey
             width: parent.width / 6
             height: parent.height
-            highlightedColor: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
             Rectangle {
                 anchors.fill: parent
-                radius: 0
-                color: moreKey.highlighted ? moreKey.highlightedColor : Theme.rgba(Theme.primaryColor, 0.08)
+                anchors.margins: Theme.paddingSmall
+                radius: Theme.paddingSmall
+                color: moreKey.highlighted
+                       ? Theme.highlightBackgroundColor
+                       : Theme.primaryColor
+                opacity: moreKey.highlighted ? 0.6 : 0.17
             }
             Icon {
                 anchors.centerIn: parent
@@ -172,29 +193,55 @@ Item {
         height: menuRows.height
         y: -height
         visible: toolbar.openMenu !== ""
-        color: Theme.rgba(Theme.overlayBackgroundColor, 1.0)
+        color: Theme.highlightDimmerColor
 
-        Column {
+        Grid {
             id: menuRows
             width: parent.width
+            columns: 4
+            property real tileWidth: width / columns
+            property real tileHeight: Theme.itemSizeSmall
+            property var items: toolbar.openMenu === "lists"
+                               ? toolbar.listMenuItems : toolbar.moreMenuItems
+            height: Math.ceil(items.length / columns) * tileHeight
 
             Repeater {
-                model: toolbar.openMenu === "lists"
-                       ? toolbar.listMenuItems : toolbar.moreMenuItems
+                model: menuRows.items
 
                 delegate: BackgroundItem {
-                    width: menuRows.width
-                    height: Theme.itemSizeSmall
-                    highlightedColor: Theme.rgba(Theme.highlightBackgroundColor,
-                                                 Theme.highlightBackgroundOpacity)
+                    width: menuRows.tileWidth
+                    height: menuRows.tileHeight
+
+                    Accessible.name: modelData.text
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: Theme.paddingSmall
+                        radius: Theme.paddingSmall
+                        color: parent.highlighted
+                               ? Theme.highlightBackgroundColor
+                               : Theme.primaryColor
+                        opacity: parent.highlighted ? 0.6 : 0.17
+                    }
+
+                    Icon {
+                        anchors.centerIn: parent
+                        source: modelData.icon || ""
+                        width: Theme.iconSizeSmall
+                        height: width
+                        color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        visible: !!modelData.icon
+                    }
 
                     Label {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.horizontalPageMargin
-                        verticalAlignment: Text.AlignVCenter
-                        text: modelData.text
+                        anchors.centerIn: parent
+                        text: modelData.glyph || ""
                         color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
-                        font.pixelSize: Theme.fontSizeSmall
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.bold: modelData.action === "heading"
+                        font.underline: modelData.action === "underline"
+                        visible: !modelData.icon
                     }
 
                     onClicked: toolbar.triggerAction(modelData.action)

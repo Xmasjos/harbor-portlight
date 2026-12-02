@@ -109,39 +109,48 @@ Item {
 
     function activate(targetBlock) {
         var targetStart = targetBlock.start
+        var wasEditing = activeIndex >= 0
         if (activeIndex >= 0) {
             var currentBlock = blocks[activeIndex]
             if (targetStart >= currentBlock.end)
                 targetStart += activeBlockEnd - currentBlock.end
-            finishEditing()
+            parseSource()
         }
 
         for (var i = 0; i < blocks.length; i++) {
             if (targetStart >= blocks[i].start && targetStart <= blocks[i].end) {
+                editArea.loadingEditorText = true
+                editArea.text = blocks[i].source
+                editArea.cursorPosition = 0
+                editArea.previousText = editArea.text
+                editArea.loadingEditorText = false
                 activeIndex = i
                 activeBlockEnd = blocks[i].end
+                editingSessionActive = true
+                if (wasEditing) editArea.forceActiveFocus()
                 return
             }
         }
+        finishEditing()
     }
 
-    function updateBlock(index, value) {
-        var block = blocks[index]
+    function updateBlock(value) {
+        var block = blocks[activeIndex]
         sourceText = sourceText.substring(0, block.start) + value + sourceText.substring(activeBlockEnd)
         activeBlockEnd = block.start + value.length
         textEdited(sourceText)
     }
 
     function finishEditing() {
-        if (activeIndex < 0) return
+        var wasEditing = activeIndex >= 0
         activeIndex = -1
         activeBlockEnd = -1
-        parseSource()
+        editingSessionActive = false
+        if (wasEditing) parseSource()
     }
 
     function applyAction(action) {
         if (activeIndex < 0) return
-        var editArea = blockRepeater.itemAt(activeIndex).editorArea
         var result = MarkdownEditing.apply(editArea.text, editArea.selectionStart,
                                            editArea.selectionEnd, action)
         editArea.text = result.text
@@ -154,7 +163,6 @@ Item {
         if (activeIndex < 0)
             return { start: sourceText.length, end: sourceText.length }
         var block = blocks[activeIndex]
-        var editArea = blockRepeater.itemAt(activeIndex).editorArea
         return { start: block.start + editArea.selectionStart,
                  end: block.start + editArea.selectionEnd }
     }
@@ -164,6 +172,7 @@ Item {
             sourceText = text
             activeIndex = -1
             activeBlockEnd = -1
+            editingSessionActive = false
             if (initialized) parseSource()
         }
     }
@@ -199,12 +208,9 @@ Item {
         placeholderText: "Untitled"
         EnterKey.onClicked: notePreviewEditor.titleEdited(text)
         onActiveFocusChanged: {
-            if (activeFocus) {
-                notePreviewEditor.toolbarForTextEditing = false
-                notePreviewEditor.finishEditing()
-            } else {
+            if (activeFocus) notePreviewEditor.finishEditing()
+            else
                 notePreviewEditor.titleEdited(text)
-            }
         }
     }
 
@@ -225,7 +231,6 @@ Item {
                 property var block: modelData
                 property int blockIndex: index
                 property bool editing: notePreviewEditor.activeIndex === index
-                property alias editorArea: editArea
                 property var blockViews: ({
                     paragraph: textBlock,
                     heading: headingBlock,
@@ -306,49 +311,55 @@ Item {
                     onLinkActivated: notePreviewEditor.linkActivated(url)
                 }
 
-                TextArea {
-                    id: editArea
-                    property string previousText: ""
-                    property bool expandingTaskItem: false
-                    visible: blockItem.editing
-                    width: blockItem.width
-                    height: visible ? Math.max(Theme.itemSizeMedium, implicitHeight) : 0
-                    text: blockItem.block.source
-                    placeholderText: "Markdown source"
-                    label: "Paragraph source"
-                    onVisibleChanged: {
-                        if (visible) {
-                            notePreviewEditor.toolbarForTextEditing = true
-                            previousText = text
-                            forceActiveFocus()
-                        }
-                    }
-                    onTextChanged: {
-                        if (!blockItem.editing || expandingTaskItem) return
+            }
+        }
+    }
 
-                        var newlinePosition = notePreviewEditor.insertedNewlinePosition(
-                                    previousText, text, cursorPosition)
-                        if (newlinePosition >= 0) {
-                            var lineStart = text.lastIndexOf("\n", newlinePosition - 1) + 1
-                            var continuation = notePreviewEditor.listContinuation(
-                                        text.substring(lineStart, newlinePosition))
-                            if (continuation !== null) {
-                                var insertPosition = newlinePosition + 1
-                                var updatedText = text.substring(0, insertPosition) + continuation
-                                                + text.substring(insertPosition)
-                                expandingTaskItem = true
-                                text = updatedText
-                                cursorPosition = insertPosition + continuation.length
-                                expandingTaskItem = false
-                            }
-                        }
+    TextArea {
+        id: editArea
+        property string previousText: ""
+        property bool expandingTaskItem: false
+        property bool loadingEditorText: false
+        property var activeBlockItem: notePreviewEditor.activeIndex >= 0
+                                      ? blockRepeater.itemAt(notePreviewEditor.activeIndex) : null
+        visible: notePreviewEditor.activeIndex >= 0
+        focus: visible
+        x: activeBlockItem ? contentColumn.x + activeBlockItem.x : 0
+        y: activeBlockItem ? contentColumn.y + activeBlockItem.y : 0
+        width: activeBlockItem ? activeBlockItem.width : 0
+        height: visible ? Math.max(Theme.itemSizeMedium, implicitHeight) : 0
+        placeholderText: "Markdown source"
+        label: "Paragraph source"
+        z: 1
+        onVisibleChanged: {
+            if (visible) {
+                previousText = text
+                forceActiveFocus()
+            }
+        }
+        onTextChanged: {
+            if (notePreviewEditor.activeIndex < 0 || loadingEditorText || expandingTaskItem)
+                return
 
-                        previousText = text
-                        if (blockItem.block.source !== text)
-                            notePreviewEditor.updateBlock(index, text)
-                    }
+            var newlinePosition = notePreviewEditor.insertedNewlinePosition(
+                        previousText, text, cursorPosition)
+            if (newlinePosition >= 0) {
+                var lineStart = text.lastIndexOf("\n", newlinePosition - 1) + 1
+                var continuation = notePreviewEditor.listContinuation(
+                            text.substring(lineStart, newlinePosition))
+                if (continuation !== null) {
+                    var insertPosition = newlinePosition + 1
+                    var updatedText = text.substring(0, insertPosition) + continuation
+                                    + text.substring(insertPosition)
+                    expandingTaskItem = true
+                    text = updatedText
+                    cursorPosition = insertPosition + continuation.length
+                    expandingTaskItem = false
                 }
             }
+
+            previousText = text
+            notePreviewEditor.updateBlock(text)
         }
     }
 
