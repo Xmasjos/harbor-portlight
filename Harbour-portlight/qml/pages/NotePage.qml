@@ -24,6 +24,8 @@ Page {
     property int imageInsertionStart: -1
     property int imageInsertionEnd: -1
     property int imageInsertionRevision: -1
+    property var activeEditorPage: editorMode === "source"
+                                   ? sourceEditorLoader.item : previewEditorLoader.item
 
     function noteFolder(path) {
         var slash = path.lastIndexOf("/")
@@ -36,30 +38,14 @@ Page {
     }
 
     function renameNote(name) {
-        var cleanName = name.trim()
-        cleanName = cleanName.replace(/\.md$/i, "")
-        if (!cleanName.length || cleanName === "." || cleanName === ".."
-                || cleanName.indexOf("/") >= 0 || cleanName.indexOf("\\") >= 0
-                || cleanName.indexOf("\u0000") >= 0
-                || /[\u0000-\u001F]/.test(cleanName) || cleanName.length > 255) {
-            if (sourceEditorLoader.item) sourceEditorLoader.item.resetTitle()
-            if (previewEditorLoader.item) previewEditorLoader.item.resetTitle()
-            return
-        }
-        var slash = notePage.notePath.lastIndexOf("/")
-        var folder = slash < 0 ? "" : notePage.notePath.substring(0, slash + 1)
-        var fileName = cleanName.substring(cleanName.lastIndexOf("/") + 1)
-        if (!/\.[^./]+$/.test(fileName)) fileName += ".md"
-        var destination = "" + folder + fileName // Prepend empty string to hint the editor
-        if (destination === notePage.notePath) return
-        var result = vault.moveNote(notePage.notePath, destination)
+        var result = vault.renameNote(notePage.notePath, name)
         if (result.ok) {
+            if (result.path === notePage.notePath) return
             notePage.notePath = result.path
             notePage.saveStatus = "Renamed"
         } else {
             notePage.saveStatus = "Rename failed: " + result.error
-            if (sourceEditorLoader.item) sourceEditorLoader.item.resetTitle()
-            if (previewEditorLoader.item) previewEditorLoader.item.resetTitle()
+            if (activeEditorPage) activeEditorPage.resetTitle()
         }
     }
 
@@ -140,15 +126,11 @@ Page {
             openDeviceImagePicker()
             return
         }
-        if (editorMode === "source" && sourceEditorLoader.item)
-            sourceEditorLoader.item.applyAction(action)
-        else if (previewEditorLoader.item)
-            previewEditorLoader.item.applyAction(action)
+        if (activeEditorPage) activeEditorPage.applyAction(action)
     }
 
     function rememberImageInsertion() {
-        var editor = editorMode === "source" ? sourceEditorLoader.item : previewEditorLoader.item
-        var range = editor ? editor.selectionRange() : { start: noteContent.length, end: noteContent.length }
+        var range = activeEditorPage ? activeEditorPage.selectionRange() : { start: noteContent.length, end: noteContent.length }
         imageInsertionStart = range.start
         imageInsertionEnd = range.end
         imageInsertionRevision = noteContentRevision
@@ -299,8 +281,8 @@ Page {
                 }
             Loader {
                 id: sourceEditorLoader
-                    active: notePage.status === PageStatus.Active
-                            && !notePage.noteLoading && notePage.editorMode === "source"
+                active: notePage.status === PageStatus.Active
+                        && !notePage.noteLoading && notePage.editorMode === "source"
                 visible: active
                 width: parent.width
                 height: active
@@ -320,8 +302,8 @@ Page {
             }
             Loader {
                 id: previewEditorLoader
-                    active: notePage.status === PageStatus.Active
-                            && !notePage.noteLoading && notePage.editorMode === "preview"
+                active: notePage.status === PageStatus.Active
+                        && !notePage.noteLoading && notePage.editorMode === "preview"
                 visible: active
                 width: parent.width
                 height: active
@@ -352,15 +334,17 @@ Page {
     MarkdownToolbar {
         id: markdownToolbar
         z: 100
+        property real keyboardToolbarY: Math.max(0, Qt.inputMethod.keyboardRectangle.y
+                                                - notePage.mapToItem(null, 0, 0).y - height)
+        property real lastVisibleKeyboardToolbarY: keyboardToolbarY
+        onKeyboardToolbarYChanged: {
+            if (Qt.inputMethod.visible && Qt.inputMethod.keyboardRectangle.height > 0)
+                lastVisibleKeyboardToolbarY = keyboardToolbarY
+        }
         toolbarEnabled: notePage.visible && notePage.applicationWindow.showEditingToolbar
-                        && Qt.inputMethod.visible
-                        && ((sourceEditorLoader.active && sourceEditorLoader.item
-                             && sourceEditorLoader.item.noteTextEditing)
-                            || (previewEditorLoader.active && previewEditorLoader.item
-                                && previewEditorLoader.item.toolbarForTextEditing))
+                        && notePage.activeEditorPage && notePage.activeEditorPage.isEditing()
         x: 0
-        y: Math.max(0, Qt.inputMethod.keyboardRectangle.y
-                    - notePage.mapToItem(null, 0, 0).y - height)
+        y: Qt.inputMethod.visible ? keyboardToolbarY : lastVisibleKeyboardToolbarY
         onAction: notePage.applyEditingAction(name)
     }
 

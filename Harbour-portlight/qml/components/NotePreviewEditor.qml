@@ -18,7 +18,7 @@ Item {
     property string sourceText: ""
     property int activeIndex: -1
     property int activeBlockEnd: -1
-    property bool toolbarForTextEditing: false
+    property bool editingSessionActive: false
     property bool parsing: false
     property bool previewReady: false
     property bool initialized: false
@@ -32,6 +32,10 @@ Item {
 
     function resetTitle() {
         titleField.text = notePreviewEditor.title
+    }
+
+    function isEditing() {
+        return editingSessionActive
     }
 
     function parseSource() {

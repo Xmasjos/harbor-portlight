@@ -196,25 +196,6 @@ Page {
         else scanStatus = result.error
     }
 
-    function iconForEntry(entry) {
-        if (entry.type === "folder") return entry.hasItems ? "icon-m-file-folder" : "icon-m-folder"
-        var extension = entry.name.substring(entry.name.lastIndexOf(".") + 1).toLowerCase()
-        if (extension === "md" || extension === "markdown") return "icon-m-file-note"
-        if (["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "heic", "tif", "tiff"].indexOf(extension) >= 0)
-            return "icon-m-file-image"
-        if (extension === "pdf") return "icon-m-file-pdf"
-        if (["doc", "docx", "odt", "rtf"].indexOf(extension) >= 0) return "icon-m-file-formatted"
-        if (["ppt", "pptx", "odp", "key"].indexOf(extension) >= 0) return "icon-m-file-presentation"
-        if (["xls", "xlsx", "ods", "csv"].indexOf(extension) >= 0) return "icon-m-file-spreadsheet"
-        if (["zip", "gz", "bz2", "xz", "7z", "rar", "tar"].indexOf(extension) >= 0)
-            return "icon-m-file-compressed"
-        if (["mp3", "wav", "ogg", "flac", "m4a", "aac"].indexOf(extension) >= 0)
-            return "icon-m-file-audio"
-        if (["mp4", "mkv", "avi", "mov", "webm", "m4v"].indexOf(extension) >= 0)
-            return "icon-m-file-video"
-        return entry.type === "note" ? "icon-m-file-document" : "icon-m-file-other"
-    }
-
     SilicaFlickable {
         anchors.fill: parent
         contentHeight: height
@@ -320,11 +301,10 @@ Page {
                     entry: ({ type: type, name: name, path: path, excerpt: excerpt, hasItems: hasItems })
                     width: listView.width
                     searchActive: vaultBrowserPage.searchActive
-                    iconName: vaultBrowserPage.iconForEntry(entry)
                     actionsEnabled: !vaultBrowserPage.imageSelectionMode
-                    renameCallback: function(entry) {
-                        var sourcePath = entry.path
-                        var isFolder = entry.type === "folder"
+                    onRenameRequested: {
+                        var sourcePath = selectedEntry.path
+                        var isFolder = selectedEntry.type === "folder"
                         vaultBrowserPage.askPath(isFolder ? "Rename folder" : "Rename note", sourcePath,
                                      "Name and extension", function(path, dialog) {
                             var result = isFolder ? vault.moveFolder(sourcePath, path)
@@ -334,43 +314,43 @@ Page {
                         }, vaultBrowserPageComponent, "destination",
                         { currentFolder: vaultBrowserPage.parentFolder(sourcePath) })
                     }
-                    copyCallback: function(entry) {
+                    onCopyRequested: {
                         pageStack.push(copyFolderPicker, {
-                            sourcePath: entry.path,
-                            isFolder: entry.type === "folder"
+                            sourcePath: selectedEntry.path,
+                            isFolder: selectedEntry.type === "folder"
                         })
                     }
-                    moveCallback: function(entry) {
+                    onMoveRequested: {
                         pageStack.push(moveFolderPicker, {
-                            sourcePath: entry.path,
-                            isFolder: entry.type === "folder"
+                            sourcePath: selectedEntry.path,
+                            isFolder: selectedEntry.type === "folder"
                         })
                     }
-                    deleteCallback: function(entry) {
-                        if (entry.type !== "folder") {
-                            vaultBrowserPage.deleteNote(entry.path)
+                    onDeleteRequested: {
+                        if (selectedEntry.type !== "folder") {
+                            vaultBrowserPage.deleteNote(selectedEntry.path)
                         } else {
-                            var result = vault.deleteFolder(entry.path)
+                            var result = vault.deleteFolder(selectedEntry.path)
                             if (result.ok) vaultBrowserPage.refreshFolder()
                             else vaultBrowserPage.scanStatus = result.error
                         }
                     }
-                    activateCallback: function(entry) {
-                        if (entry.type === "folder") {
+                    onActivateRequested: {
+                        if (selectedEntry.type === "folder") {
                             pageStack.animatorPush(vaultBrowserPageComponent, {
-                                currentFolder: entry.path,
+                                currentFolder: selectedEntry.path,
                                 applicationWindow: vaultBrowserPage.applicationWindow,
                                 vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent,
                                 imageSelectionMode: vaultBrowserPage.imageSelectionMode,
                                 imageSelectionCallback: vaultBrowserPage.imageSelectionCallback
                             })
-                        } else if (vaultBrowserPage.imageSelectionMode && entry.type === "image") {
+                        } else if (vaultBrowserPage.imageSelectionMode && selectedEntry.type === "image") {
                             if (typeof vaultBrowserPage.imageSelectionCallback === "function")
-                                vaultBrowserPage.imageSelectionCallback(entry.path)
-                        } else if (entry.type === "image") {
-                            vaultBrowserPage.openImage(entry.path)
-                        } else if (entry.type === "note") {
-                            vaultBrowserPage.openNote(entry.path)
+                                vaultBrowserPage.imageSelectionCallback(selectedEntry.path)
+                        } else if (selectedEntry.type === "image") {
+                            vaultBrowserPage.openImage(selectedEntry.path)
+                        } else if (selectedEntry.type === "note") {
+                            vaultBrowserPage.openNote(selectedEntry.path)
                         } else {
                             vaultBrowserPage.scanStatus = "Unsupported file type"
                         }

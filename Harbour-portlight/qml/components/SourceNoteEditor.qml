@@ -20,6 +20,10 @@ Item {
         titleField.text = editor.title
     }
 
+    function isEditing() {
+        return noteTextEditing
+    }
+
     function applyAction(action) {
         var result = MarkdownEditing.apply(noteText.text, noteText.selectionStart,
                                            noteText.selectionEnd, action)
