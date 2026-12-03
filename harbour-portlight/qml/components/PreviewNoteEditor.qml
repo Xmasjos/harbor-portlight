@@ -17,6 +17,9 @@ Item {
     property var sourceModel: Mapper.build(text)
     property bool applyingSourceModel: false
     property var pendingEditorSource: null
+    property bool pendingLiveRender: false
+    property int pendingLiveStart: 0
+    property int pendingLiveEnd: 0
 
     signal textEdited(string text)
     signal titleEdited(string title)
@@ -38,9 +41,61 @@ Item {
 
     function renderPreview() {
         sourceModel = Mapper.build(text)
+        pendingLiveRender = false
+        pendingLiveStart = 0
+        pendingLiveEnd = 0
         applyingSourceModel = true
         Mapper.setEditorText(documentEditor, Mapper.renderHtml(sourceModel))
         applyingSourceModel = false
+    }
+
+    function renderAffectedLines(model, rangeStart, rangeEnd) {
+        var update = Mapper.refreshLines(model, rangeStart, rangeEnd)
+        var oldText = model.visible.substring(update.oldStart, update.oldEnd)
+        var newText = update.model.visible.substring(update.oldStart, update.newEnd)
+        var oldHtml = Mapper.renderHtmlRange(model, update.oldStart, update.oldEnd)
+        var newHtml = Mapper.renderHtmlRange(update.model, update.oldStart, update.newEnd)
+
+        if (oldText !== newText || oldHtml !== newHtml) {
+            applyingSourceModel = true
+            Mapper.replaceEditorRange(documentEditor.editor, model, update)
+            applyingSourceModel = false
+        }
+        sourceModel = update.model
+        pendingLiveRender = false
+        pendingLiveStart = 0
+        pendingLiveEnd = 0
+    }
+
+    function mapPendingPosition(position, diff, affinity) {
+        var delta = diff.newText.length - (diff.oldEnd - diff.oldStart)
+        if (position < diff.oldStart)
+            return position
+        if (position > diff.oldEnd)
+            return position + delta
+        if (position === diff.oldEnd && diff.oldStart !== diff.oldEnd)
+            return diff.oldStart + diff.newText.length
+        return affinity === "end" ? diff.oldStart + diff.newText.length
+                                  : diff.oldStart
+    }
+
+    function deferLiveRender(diff) {
+        var newEnd = diff.oldStart + diff.newText.length
+        if (pendingLiveRender) {
+            pendingLiveStart = Math.min(
+                mapPendingPosition(pendingLiveStart, diff, "start"), diff.oldStart)
+            pendingLiveEnd = Math.max(
+                mapPendingPosition(pendingLiveEnd, diff, "end"), newEnd)
+        } else {
+            pendingLiveStart = diff.oldStart
+            pendingLiveEnd = newEnd
+        }
+        pendingLiveRender = true
+    }
+
+    function renderPendingLines() {
+        if (pendingLiveRender && !documentEditor.editor.inputMethodComposing)
+            renderAffectedLines(sourceModel, pendingLiveStart, pendingLiveEnd)
     }
 
     function applyVisibleText(newVisibleText) {
@@ -49,7 +104,13 @@ Item {
         var edit = Mapper.applyVisibleChange(sourceModel, newVisibleText)
         if (edit.source !== text) {
             pendingEditorSource = edit.source
-            sourceModel = edit.model
+            if (documentEditor.editor.inputMethodComposing) {
+                sourceModel = edit.model
+                deferLiveRender(edit.diff)
+            } else {
+                renderAffectedLines(edit.model, edit.diff.oldStart,
+                                    edit.diff.oldStart + edit.diff.newText.length)
+            }
             textEdited(edit.source)
         }
     }
@@ -107,6 +168,11 @@ Item {
                 if (plain !== notePreviewEditor.sourceModel.visible)
                     notePreviewEditor.applyVisibleText(plain)
             }
+        }
+
+        Connections {
+            target: documentEditor.editor
+            onInputMethodComposingChanged: notePreviewEditor.renderPendingLines()
         }
 
         Label {
