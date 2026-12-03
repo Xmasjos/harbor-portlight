@@ -31,9 +31,16 @@ Item {
 
     function selectionRange() {
         return {
-            start: Mapper.visibleToSource(sourceModel, documentEditor.selectionStart),
-            end: Mapper.visibleToSource(sourceModel, documentEditor.selectionEnd)
+            start: Mapper.visibleToSource(sourceModel, documentEditor.selectionStart, "start"),
+            end: Mapper.visibleToSource(sourceModel, documentEditor.selectionEnd, "end")
         }
+    }
+
+    function renderPreview() {
+        sourceModel = Mapper.build(text)
+        applyingSourceModel = true
+        Mapper.setEditorText(documentEditor, Mapper.renderHtml(sourceModel))
+        applyingSourceModel = false
     }
 
     function applyVisibleText(newVisibleText) {
@@ -52,19 +59,11 @@ Item {
         pendingEditorSource = null
         if (editorUpdate)
             return
-        sourceModel = Mapper.build(text)
-        applyingSourceModel = true
-        Mapper.setEditorText(documentEditor, Mapper.renderHtml(sourceModel))
-        applyingSourceModel = false
+        renderPreview()
     }
 
     onTitleChanged: resetTitle()
-    Component.onCompleted: {
-        sourceModel = Mapper.build(text)
-        applyingSourceModel = true
-        Mapper.setEditorText(documentEditor, Mapper.renderHtml(sourceModel))
-        applyingSourceModel = false
-    }
+    Component.onCompleted: renderPreview()
 
     Column {
         width: notePreviewEditor.width
@@ -84,22 +83,27 @@ Item {
             }
         }
 
-        TextEdit {
+        RichTextArea {
             id: documentEditor
             width: parent.width
             height: Math.max(implicitHeight, Theme.itemSizeLarge)
-            textFormat: TextEdit.RichText
             font.pixelSize: Theme.fontSizeMedium
             color: Theme.primaryColor
             wrapMode: TextEdit.Wrap
+            label: "Note"
+            placeholderText: "Markdown note"
             onActiveFocusChanged: {
                 if (activeFocus)
                     notePreviewEditor.editingSessionActive = true
+                else {
+                    notePreviewEditor.editingSessionActive = false
+                    notePreviewEditor.renderPreview()
+                }
             }
             onTextChanged: {
+                var plain = getText(0, length)
                 if (notePreviewEditor.applyingSourceModel)
                     return
-                var plain = getText(0, length)
                 if (plain !== notePreviewEditor.sourceModel.visible)
                     notePreviewEditor.applyVisibleText(plain)
             }
@@ -109,16 +113,7 @@ Item {
             id: statusLabel
             x: Theme.horizontalPageMargin
             width: notePreviewEditor.width - Theme.horizontalPageMargin * 2
-            text: {
-                if (status.indexOf("Rename") === 0
-                        || status.indexOf("Renamed") === 0) return "Renamed"
-                if (status.indexOf("Save failed") === 0) return "Save failed"
-                if (status.indexOf("Saving") === 0) return "Saving"
-                if (status.indexOf("Unsaved") === 0) return "Unsaved changes"
-                if (status.indexOf("Not saved") === 0) return "Save failed"
-                if (status.indexOf("Saved") === 0 || status === "") return "Saved"
-                return status
-            }
+            text: status
             color: text === "Save failed" ? Theme.errorColor : Theme.highlightColor
             wrapMode: Text.Wrap
         }

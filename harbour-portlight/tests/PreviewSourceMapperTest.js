@@ -20,23 +20,46 @@ const mapper = loadMapper(
 const source = "# Café 😀\r\n\r\nKeep **bold** and [[unknown|syntax]].\r\n";
 const model = mapper.build(source);
 
-assert(model.visible === "Café 😀\n\nKeep **bold** and [[unknown|syntax]].\n",
+assert(model.visible === "Café 😀\n\nKeep bold and [[unknown|syntax]].\n",
        "visible fixture mapping mismatch");
 const rendered = mapper.renderHtml(model);
-assert(rendered.indexOf("<u>**bold**</u>") >= 0
+assert(rendered.indexOf("<b>bold</b>") >= 0
        && rendered.indexOf("<u>[[unknown|syntax]]</u>") >= 0,
-       "unsupported syntax is not visibly marked");
+       "inline formatting or unsupported syntax rendering mismatch");
 
 const headingEnd = model.visible.indexOf("\n");
 assert(mapper.visibleToSource(model, headingEnd) === source.indexOf("\r\n"),
        "heading end maps to the wrong source offset");
 
 const boldStart = model.visible.indexOf("bold");
-assert(mapper.visibleToSource(model, boldStart) === source.indexOf("bold"),
+assert(mapper.visibleToSource(model, boldStart, "start") === source.indexOf("bold"),
        "bold start maps to the wrong source offset");
-assert(mapper.visibleToSource(model, boldStart + 4)
+assert(mapper.visibleToSource(model, boldStart + 4, "end")
        === source.indexOf("bold") + 4,
        "bold end maps to the wrong source offset");
+
+const inlineSource = "plain *italic* ~~removed~~ `code`";
+const inlineModel = mapper.build(inlineSource);
+assert(inlineModel.visible === "plain italic removed code",
+       "inline Markdown delimiters were not hidden");
+const inlineHtml = mapper.renderHtml(inlineModel);
+assert(inlineHtml.indexOf("<i>italic</i>") >= 0
+       && inlineHtml.indexOf("<s>removed</s>") >= 0
+       && inlineHtml.indexOf("<tt>code</tt>") >= 0,
+       "italic, strikethrough, or code formatting missing");
+
+const typingModel = mapper.build("note");
+const typedMarkup = "note **bold**";
+const typedEdit = mapper.applyVisibleChange(typingModel, typedMarkup);
+assert(typedEdit.source === typedMarkup
+       && typedEdit.model.visible === typedMarkup,
+       "live model diverged while typing inline delimiters");
+const typedReturn = mapper.applyVisibleChange(typedEdit.model, typedMarkup + "\n");
+assert(typedReturn.source === "note **bold**\r\n"
+       && typedReturn.model.visible === typedMarkup + "\n",
+       "edit after completed inline delimiters changed the wrong source");
+assert(mapper.build(typedReturn.source).visible === "note bold\n",
+       "completed delimiters do not render after editing ends");
 
 function applyAndAssert(model, visibleText, expectedSource, message) {
     const edit = mapper.applyVisibleChange(model, visibleText);

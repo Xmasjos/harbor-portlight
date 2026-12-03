@@ -93,15 +93,15 @@ Page {
                 onClicked: settingsPage.applicationWindow.autoSave = !settingsPage.applicationWindow.autoSave
             }
             Slider {
-                width: parent.width
+                // width: parent.width
                 label: "Save delay"
-                minimumValue: 0
-                maximumValue: settingsPage.saveDelays.length - 1
-                stepSize: 1
-                value: Math.max(0, settingsPage.saveDelays.indexOf(settingsPage.applicationWindow.saveDelay))
-                valueText: settingsPage.saveDelayLabel(settingsPage.saveDelays[Math.round(value)])
-                enabled: settingsPage.applicationWindow.autoSave
-                onReleased: settingsPage.applicationWindow.saveDelay = settingsPage.saveDelays[Math.round(value)]
+                // minimumValue: 0
+                // maximumValue: settingsPage.saveDelays.length - 1
+                // stepSize: 1
+                // Component.onCompleted: value = Math.max(0, settingsPage.saveDelays.indexOf(settingsPage.applicationWindow.saveDelay))
+                // valueText: settingsPage.saveDelayLabel(settingsPage.saveDelays[Math.round(value)])
+                // enabled: settingsPage.applicationWindow.autoSave
+                // onReleased: settingsPage.applicationWindow.saveDelay = settingsPage.saveDelays[Math.round(value)]
             }
             Label {
                 x: Theme.horizontalPageMargin
