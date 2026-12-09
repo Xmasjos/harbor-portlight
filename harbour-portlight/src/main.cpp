@@ -3,10 +3,12 @@
 #include <QQmlContext>
 #include <QQuickView>
 #include <QScopedPointer>
+#include <QtQml>
 
 #include <sailfishapp.h>
 
 #include "vaultbackend.h"
+#include "markdownparser.h"
 
 Q_LOGGING_CATEGORY(lcApplication, "portlight.app")
 
@@ -21,6 +23,8 @@ int main(int argc, char *argv[])
         QLoggingCategory::setFilterRules(QStringLiteral("*.debug=false\n*.info=true"));
 #endif
     }
+
+    qmlRegisterType<MarkdownParser>("harbour.portlight", 1, 0, "MarkdownParser");
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     VaultBackend vault;

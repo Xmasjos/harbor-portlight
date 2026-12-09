@@ -14,20 +14,23 @@ TARGET = harbour-portlight
 
 CONFIG += sailfishapp
 
-CODEMIRROR_BUNDLE = qml/editor/assets/codemirror.bundle.js
-!exists($$CODEMIRROR_BUNDLE): error("Missing $$CODEMIRROR_BUNDLE. Run npm ci && npm run build from ../portlight-codemirror-editor.")
+INCLUDEPATH += ../md4c/src
 
 SOURCES += src/main.cpp \
+    src/markdownparser.cpp \
     src/vaultbackend.cpp \
     src/vaultsearch.cpp \
     src/vaultstore.cpp \
-    src/vaultwatchcontroller.cpp
+    src/vaultwatchcontroller.cpp \
+    ../md4c/src/md4c.c
 
 HEADERS += src/vaultbackend.h \
+    src/markdownparser.h \
     src/vaultfileutils.h \
     src/vaultsearch.h \
     src/vaultstore.h \
-    src/vaultwatchcontroller.h
+    src/vaultwatchcontroller.h \
+    ../md4c/src/md4c.h
 
 DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \
@@ -40,21 +43,28 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
     qml/pages/ImagePage.qml \
+    qml/pages/AboutPage.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/QuickCaptureErrorPage.qml \
-    qml/editor/index.html \
-    qml/editor/frame.js \
-    $$CODEMIRROR_BUNDLE \
-    qml/editor/assets/codemirror.LICENSE.txt \
     rpm/harbour-portlight.changes.in \
     rpm/harbour-portlight.changes.run.in \
     rpm/harbour-portlight.spec \
+    ../md4c/src/md4c.c \
+    ../md4c/src/md4c.h \
+    ../md4c/LICENSE.md \
+    ../THIRD-PARTY-NOTICES.md \
     translations/*.ts \
     assets/portlight.svg \
     assets/openharbor/portlight.png \
     harbour-portlight.desktop
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
+
+licenses.files = \
+    $$PWD/../THIRD-PARTY-NOTICES.md \
+    $$PWD/../md4c/LICENSE.md
+licenses.path = $$[QT_INSTALL_DATA]/licenses/$$TARGET
+INSTALLS += licenses
 
 # to disable building translations every time, comment out the
 # following CONFIG line

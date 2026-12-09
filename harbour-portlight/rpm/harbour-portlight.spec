@@ -35,7 +35,6 @@ Don't know yet
 %install
 %qmake5_install
 
-
 desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/applications                %{buildroot}%{_datadir}/applications/*.desktop
 
 %files
@@ -44,3 +43,5 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_bindir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
+%license %{_datadir}/qt5/licenses/harbour-portlight/THIRD-PARTY-NOTICES.md
+%license %{_datadir}/qt5/licenses/harbour-portlight/LICENSE.md

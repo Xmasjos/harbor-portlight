@@ -39,6 +39,13 @@ Page {
         anchors.fill: parent
         contentHeight: column.height
 
+        PullDownMenu {
+            MenuItem {
+                text: "About"
+                onClicked: pageStack.push(aboutPage)
+            }
+        }
+
         Column {
             id: column
             width: settingsPage.width
@@ -157,5 +164,10 @@ Page {
                 settingsPage.applicationWindow.captureVaultSwitch = false
             }
         }
+    }
+
+    Component {
+        id: aboutPage
+        AboutPage {}
     }
 }
