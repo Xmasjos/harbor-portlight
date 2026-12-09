@@ -9,6 +9,7 @@ description: Use when developing or reviewing Sailfish OS applications, QML, Sil
 - Follow Sailfish packaging and Harbour requirements.
 - Verify QML imports, types and APIs against the target SDK.
 - Prefer Silica components over generic Qt Quick Controls.
+- Apply SOLID proportionately: keep behavior with its owning component (SRP); use stable contracts for real variation (OCP); ensure interchangeable components honor them (LSP); keep contracts small and consumer-focused (ISP); have callers depend on contracts, not implementations (DIP). Select active implementations at the boundary; avoid needless abstractions.
 
 # References
 
