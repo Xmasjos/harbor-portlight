@@ -134,7 +134,7 @@ bool MarkdownDocument::rename(const QString &newFileName)
         return false;
     }
 
-    m_renaming = true;
+    setOperation(Renaming);
 
     const QString oldPath = m_filePath;
 
@@ -156,8 +156,9 @@ bool MarkdownDocument::rename(const QString &newFileName)
 
     updateWatcher();
 
-    m_renaming = false;
+    setOperation(NoOperation);
 
+    emit busyChanged();
     emit fileNameChanged();
 
     m_errorString.clear();
@@ -185,10 +186,10 @@ bool MarkdownDocument::load()
     if (isBusy())
         return false;
 
-    m_operation = Loading;
+    setOperation(Loading);
 
     emit loadingChanged();
-    
+
     m_editorContentsAtLoad = m_editorContents;
 
     m_errorString.clear();
@@ -222,7 +223,7 @@ bool MarkdownDocument::save()
     if (isBusy())
         return false;
 
-    m_operation = Saving;
+    setOperation(Saving);
 
     emit savingChanged();
 
@@ -252,12 +253,22 @@ bool MarkdownDocument::isSaving() const
     return m_operation == Saving;
 }
 
+void MarkdownDocument::setOperation(Operation operation)
+{
+    if (m_operation == operation)
+        return;
+
+    m_operation = operation;
+
+    emit busyChanged();
+}
+
 void MarkdownDocument::onLoadFinished(
     bool success,
     const QString &contents,
     const QString &error)
 {
-    m_operation = NoOperation;
+    setOperation(NoOperation);
 
     emit loadingChanged();
 
@@ -295,7 +306,7 @@ void MarkdownDocument::onSaveFinished(
     bool success,
     const QString &error)
 {
-    m_operation = NoOperation;
+    setOperation(NoOperation);
 
     emit savingChanged();
 
@@ -330,7 +341,7 @@ void MarkdownDocument::onFileChanged(const QString &path)
 
     updateWatcher();
     
-    if (!m_renaming)
+    if (m_operation != Renaming)
         checkExternalChanges();
 }
 
@@ -340,7 +351,7 @@ void MarkdownDocument::onDirectoryChanged(const QString &path)
 
     updateWatcher();
     
-    if (!m_renaming)
+    if (m_operation != Renaming)
         checkExternalChanges();
 }
 
@@ -351,7 +362,7 @@ void MarkdownDocument::checkExternalChanges()
         return;
     }
 
-    m_operation = CheckingExternalChanges;
+    setOperation(CheckingExternalChanges);
 
     QMetaObject::invokeMethod(
         m_worker,
@@ -366,7 +377,7 @@ void MarkdownDocument::onExternalCheckFinished(
     bool changed,
     const QString &error)
 {
-    m_operation = NoOperation;
+    setOperation(NoOperation);
 
     if (!exists) {
         emit fileDeleted();
@@ -389,7 +400,7 @@ void MarkdownDocument::processPendingExternalCheck()
     QTimer::singleShot(
         0,
         this,
-        SLOT(checkExternalChanges())
+        &MarkdownDocument::checkExternalChanges
     );
 }
 

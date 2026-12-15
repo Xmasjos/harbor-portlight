@@ -17,6 +17,17 @@ Page {
         }
     }
 
+    function noteFolder() {
+        var path = markdownDocument.filePath
+        var root = vault.vaultPath + "/"
+
+        if (path.indexOf(root) === 0)
+            path = path.substring(root.length)
+
+        var lastSlash = path.lastIndexOf("/")
+        return lastSlash < 0 ? "Vault root" : path.substring(0, lastSlash)
+    }
+
     MarkdownDocument {
         id: markdownDocument
         filePath: notePage.notePath
@@ -31,12 +42,14 @@ Page {
 
             MenuItem {
                 text: "Save"
-                enabled: markdownDocument
-                         && markdownDocument.modified
-                         && !markdownDocument.loading
-                         && !markdownDocument.saving
-
+                enabled: markdownDocument && markdownDocument.modified && !markdownDocument.busy
                 onClicked: markdownDocument.save()
+            }
+
+            MenuLabel {
+                visible: markdownDocument
+                text: (markdownDocument.saved ? "Saved · " : "")
+                      + notePage.noteFolder()
             }
         }
 
@@ -48,7 +61,6 @@ Page {
             PageHeader {
                 id: header
 
-                // title: "Markdown editor"
                 TextField {
                     id: fileNameField
                     width: parent.width
@@ -74,11 +86,6 @@ Page {
                 label: "Markdown"
 
                 enabled: markdownDocument && !markdownDocument.loading
-
-                // text: markdownDocument.editorContents
-                // text: markdownDocument
-                //       ? markdownDocument.editorContents
-                //       : ""
 
                 onTextChanged: {
                     if (markdownDocument && !markdownDocument.loading) {

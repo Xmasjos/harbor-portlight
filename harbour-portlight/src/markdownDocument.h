@@ -9,8 +9,9 @@
 class MarkdownDocument : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString filePath READ getFilePath WRITE setFilePath)
+    Q_PROPERTY(QString filePath READ getFilePath WRITE setFilePath NOTIFY fileNameChanged)
     Q_PROPERTY(QString fileName READ getFileName NOTIFY fileNameChanged)
+    Q_PROPERTY(bool busy READ isBusy NOTIFY busyChanged)
     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
     Q_PROPERTY(bool saving READ isSaving NOTIFY savingChanged)
     Q_PROPERTY(bool modified READ isModified NOTIFY modifiedChanged)
@@ -48,6 +49,7 @@ signals:
     void modifiedChanged(bool modified);
     void fileNameChanged();
 
+    void busyChanged();
     void loadingStarted();
     void loadingChanged();
     void loadingFinished(bool success);
@@ -83,6 +85,7 @@ private:
         NoOperation,
         Loading,
         Saving,
+        Renaming,
         CheckingExternalChanges
     };
 
@@ -91,6 +94,7 @@ private:
     void checkExternalChanges();
     void processPendingExternalCheck();
 
+    void setOperation(Operation operation);
     void setError(const QString &message);
 
     QString m_filePath;
@@ -109,5 +113,4 @@ private:
 
     Operation m_operation;
     bool m_pendingExternalCheck;
-    bool m_renaming;
 };
