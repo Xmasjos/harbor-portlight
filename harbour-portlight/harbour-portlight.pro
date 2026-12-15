@@ -18,6 +18,8 @@ INCLUDEPATH += ../md4c/src
 
 SOURCES += src/main.cpp \
     src/markdownparser.cpp \
+    src/markdownDocument.cpp \
+    src/markdownFileWorker.cpp \
     src/vaultbackend.cpp \
     src/vaultsearch.cpp \
     src/vaultstore.cpp \
@@ -26,6 +28,8 @@ SOURCES += src/main.cpp \
 
 HEADERS += src/vaultbackend.h \
     src/markdownparser.h \
+    src/markdownDocument.h \
+    src/markdownFileWorker.h \
     src/vaultfileutils.h \
     src/vaultsearch.h \
     src/vaultstore.h \

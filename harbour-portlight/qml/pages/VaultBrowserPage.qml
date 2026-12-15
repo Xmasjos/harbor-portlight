@@ -93,35 +93,38 @@ Page {
     }
 
     function openNote(path) {
-        noteRequestId++
+        // noteRequestId++
+        var notePath = vault.vaultPath + "/" + path
+        //TODO: Check if exists?
+
         pageStack.push(notePage, {
-            notePath: path,
-            noteLoading: true,
-            applicationWindow: vaultBrowserPage.applicationWindow,
-            vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
+            notePath: notePath,
+            // noteLoading: true,
+            // applicationWindow: vaultBrowserPage.applicationWindow,
+            // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
         })
-        vault.readNoteAsync(path, noteRequestId)
+        // vault.readNoteAsync(path, noteRequestId)
     }
 
-    Connections {
-        target: vault
-        onReadNoteCompleted: {
-            if (requestId !== vaultBrowserPage.noteRequestId) return
-            if (result.ok) {
-                if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath) {
-                    pageStack.currentPage.noteContent = result.content
-                    pageStack.currentPage.savedContent = result.content
-                    pageStack.currentPage.baselineContent = result.content
-                    pageStack.currentPage.noteLoading = false
-                }
-            } else {
-                vaultBrowserPage.scanStatus = result.error
-                console.warn("[VaultBrowserPage] Unable to open note:", result.error)
-                if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath)
-                    pageStack.pop()
-            }
-        }
-    }
+    // Connections {
+    //     target: vault
+    //     onReadNoteCompleted: {
+    //         if (requestId !== vaultBrowserPage.noteRequestId) return
+    //         if (result.ok) {
+    //             if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath) {
+    //                 pageStack.currentPage.noteContent = result.content
+    //                 pageStack.currentPage.savedContent = result.content
+    //                 pageStack.currentPage.baselineContent = result.content
+    //                 pageStack.currentPage.noteLoading = false
+    //             }
+    //         } else {
+    //             vaultBrowserPage.scanStatus = result.error
+    //             console.warn("[VaultBrowserPage] Unable to open note:", result.error)
+    //             if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath)
+    //                 pageStack.pop()
+    //         }
+    //     }
+    // }
 
     function openImage(path) {
         var source = vault.imageUrl(path)
@@ -146,8 +149,8 @@ Page {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                applicationWindow: vaultBrowserPage.applicationWindow,
-                vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
+                // applicationWindow: vaultBrowserPage.applicationWindow,
+                // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
             })
         } else {
             scanStatus = result.error

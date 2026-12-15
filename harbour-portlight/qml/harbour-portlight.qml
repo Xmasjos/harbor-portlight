@@ -166,7 +166,7 @@ ApplicationWindow {
 
     Component {
         id: notePage
-        NotePage { applicationWindow: app; vaultBrowserPageComponent: vaultBrowserPageFactory }
+        NotePage { /*applicationWindow: app; vaultBrowserPageComponent: vaultBrowserPageFactory*/ }
     }
 
     Component {

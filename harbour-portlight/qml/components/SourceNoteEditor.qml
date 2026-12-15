@@ -19,6 +19,10 @@ Item {
         titleField.text = editor.title
     }
 
+    function commitTitle() {
+        if (titleField.text !== editor.title) editor.titleEdited(titleField.text)
+    }
+
     function isEditing() {
         return noteTextEditing
     }
@@ -38,6 +42,7 @@ Item {
         text: editor.title
         label: "Note name"
         placeholderText: "Untitled"
+        EnterKey.iconSource: "image://theme/icon-m-enter-accept"
         EnterKey.onClicked: editor.titleEdited(text)
         onActiveFocusChanged: {
             if (activeFocus) editor.noteTextEditing = false
