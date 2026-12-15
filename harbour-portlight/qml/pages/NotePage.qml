@@ -10,6 +10,7 @@ Page {
 
     function titleEdited(newTitle) {
         if (markdownDocument.rename(newTitle)) {
+            appWindow.currentNote = markdownDocument.filePath
             editor.forceActiveFocus()
         } else {
             notePage.showError(markdownDocument.errorString)

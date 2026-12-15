@@ -8,6 +8,7 @@ ApplicationWindow {
     id: appWindow
     allowedOrientations: Orientation.All
     property string currentFolder: ""
+    //TODO: Rename to currentPath
     property string currentNote: ""
     property bool configurationReady: false
     property bool captureVaultSwitch: false

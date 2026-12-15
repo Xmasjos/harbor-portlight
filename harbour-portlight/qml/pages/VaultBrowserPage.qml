@@ -96,6 +96,8 @@ Page {
         var notePath = vault.vaultPath + "/" + path
         //TODO: Check if exists?
 
+        appWindow.currentNote = path
+
         pageStack.push(notePage, {
             notePath: notePath,
             // noteLoading: true,
@@ -130,6 +132,10 @@ Page {
             scanStatus = "Unable to open image"
             return
         }
+
+        //TODO: Currently misses the extension in the cover page
+        appWindow.currentNote = path
+
         pageStack.push(imagePage, {
             imagePath: path,
             imageSource: source
@@ -144,6 +150,8 @@ Page {
         var path = created.path
         var result = created.result
         if (result.ok) {
+            appWindow.currentNote = path
+
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
