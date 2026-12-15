@@ -5,7 +5,7 @@ import "pages"
 import "cover"
 
 ApplicationWindow {
-    id: app
+    id: appWindow
     allowedOrientations: Orientation.All
     property string currentFolder: ""
     property string currentNote: ""
@@ -58,7 +58,6 @@ ApplicationWindow {
         if (!vault.setVaultPath(targetVaultPath)) {
             captureVaultSwitch = false
             pageStack.push(quickCaptureErrorPage, {
-                applicationWindow: app,
                 statusText: "Quick note vault is unavailable. Choose another vault in Settings."
             })
             return
@@ -72,7 +71,6 @@ ApplicationWindow {
             }
             if (!folderResult.ok) {
                 pageStack.push(quickCaptureErrorPage, {
-                    applicationWindow: app,
                     statusText: "Quick note folder is unavailable. Choose an accessible folder in Settings."
                 })
                 return
@@ -82,7 +80,7 @@ ApplicationWindow {
             var base = "Quick note " + now.getFullYear() + "-" + twoDigits(now.getMonth() + 1)
                     + "-" + twoDigits(now.getDate()) + " " + twoDigits(now.getHours())
                     + "-" + twoDigits(now.getMinutes()) + "-" + twoDigits(now.getSeconds())
-            var created = app.createNoteWithUniqueName(function(suffix) {
+            var created = appWindow.createNoteWithUniqueName(function(suffix) {
                 return (folder.length ? folder + "/" : "") + base
                         + (suffix ? " " + suffix : "") + ".md"
             }, function(path) { return vault.createNote(path, "") })
@@ -90,7 +88,6 @@ ApplicationWindow {
             var result = created.result
             if (!result.ok) {
                 pageStack.push(quickCaptureErrorPage, {
-                    applicationWindow: app,
                     statusText: "Unable to create quick note: " + result.error
                 })
                 return
@@ -98,11 +95,10 @@ ApplicationWindow {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                applicationWindow: app,
                 vaultBrowserPageComponent: vaultBrowserPageFactory,
                 quickCapture: true
             })
-            app.activate()
+            appWindow.activate()
         } finally {
             if (originalVaultPath.length) vault.setVaultPath(originalVaultPath)
             captureVaultSwitch = false
@@ -111,7 +107,7 @@ ApplicationWindow {
 
     function createNoteFromCover() {
         var base = currentFolder.length ? currentFolder + "/" : ""
-        var created = app.createNoteWithUniqueName(function(suffix) {
+        var created = appWindow.createNoteWithUniqueName(function(suffix) {
             return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
         }, function(path) { return vault.createNote(path, "") })
         var path = created.path
@@ -121,20 +117,19 @@ ApplicationWindow {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                applicationWindow: app,
                 vaultBrowserPageComponent: vaultBrowserPageFactory
             })
-            app.activate()
+            appWindow.activate()
         }
     }
 
     initialPage: vaultsPageFactory
     cover: Component {
         CoverPage {
-            locationText: app.currentNote.length ? app.currentNote
-                                                 : (app.currentFolder.length ? app.currentFolder : "Vault root")
-            onCreateNoteRequested: app.createNoteFromCover()
-            onQuickCaptureRequested: app.openQuickCapture()
+            locationText: appWindow.currentNote.length ? appWindow.currentNote
+                                                 : (appWindow.currentFolder.length ? appWindow.currentFolder : "Vault root")
+            onCreateNoteRequested: appWindow.createNoteFromCover()
+            onQuickCaptureRequested: appWindow.openQuickCapture()
         }
     }
 
@@ -145,18 +140,16 @@ ApplicationWindow {
         persistedSettings.registeredVaults = JSON.stringify(paths)
         if (paths.length === 1 && vault.setVaultPath(paths[0])) {
             persistedSettings.vaultPath = vault.vaultPath
-            pageStack.push(vaultBrowserPageFactory, { applicationWindow: app,
-                vaultBrowserPageComponent: vaultBrowserPageFactory })
+            pageStack.push(vaultBrowserPageFactory, { vaultBrowserPageComponent: vaultBrowserPageFactory })
         } else if (persistedSettings.openOnLaunchPath.length
                 && vault.setVaultPath(persistedSettings.openOnLaunchPath)) {
             persistedSettings.vaultPath = vault.vaultPath
-            pageStack.push(vaultBrowserPageFactory, { applicationWindow: app,
-                vaultBrowserPageComponent: vaultBrowserPageFactory })
+            pageStack.push(vaultBrowserPageFactory, { vaultBrowserPageComponent: vaultBrowserPageFactory })
         } else if (!persistedSettings.vaultPath.length) {
             persistedSettings.vaultPath = vault.vaultPath
         }
 
-        app.configurationReady = true
+        appWindow.configurationReady = true
     }
 
     Component {
@@ -166,18 +159,17 @@ ApplicationWindow {
 
     Component {
         id: notePage
-        NotePage { /*applicationWindow: app; vaultBrowserPageComponent: vaultBrowserPageFactory*/ }
+        NotePage { /*vaultBrowserPageComponent: vaultBrowserPageFactory*/ }
     }
 
     Component {
         id: vaultsPageFactory
-        VaultsPage { applicationWindow: app; vaultBrowserPageComponent: vaultBrowserPageFactory }
+        VaultsPage { vaultBrowserPageComponent: vaultBrowserPageFactory }
     }
 
     Component {
         id: vaultBrowserPageFactory
         VaultBrowserPage {
-            applicationWindow: app
             vaultBrowserPageComponent: vaultBrowserPageFactory
         }
     }

@@ -4,7 +4,6 @@ import Sailfish.Silica 1.0
 Page {
     id: errorPage
     allowedOrientations: Orientation.All
-    property var applicationWindow
     property string statusText: ""
 
     SilicaFlickable {
@@ -24,9 +23,7 @@ Page {
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Settings"
-                onClicked: pageStack.push(settingsPage, {
-                    applicationWindow: errorPage.applicationWindow
-                })
+                onClicked: pageStack.push(settingsPage)
             }
         }
     }

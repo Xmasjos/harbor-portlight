@@ -64,11 +64,11 @@ Page {
                 TextField {
                     id: fileNameField
                     width: parent.width
+
                     text: markdownDocument.fileName
-
                     label: "Note filename"
-
                     placeholderText: "Untitled"
+                    
                     EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                     EnterKey.onClicked: notePage.titleEdited(text)
                     onActiveFocusChanged: {
@@ -80,17 +80,17 @@ Page {
             TextArea {
                 id: editor
                 width: parent.width
-                height: parent.height - header.height - fileNameField.height
+                height: parent.height - header.height //- fileNameField.height
                 
                 placeholderText: "Write your Markdown here..."
-                label: "Markdown"
+                label: "Markdown" //+ 
 
                 enabled: markdownDocument && !markdownDocument.loading
 
                 onTextChanged: {
-                    if (markdownDocument && !markdownDocument.loading) {
-                        markdownDocument.editorContents = text
-                    }
+                    // if (markdownDocument && !markdownDocument.loading) {
+                    markdownDocument.editorContents = text
+                    // }
                 }
             }
         }

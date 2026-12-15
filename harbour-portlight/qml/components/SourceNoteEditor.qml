@@ -7,7 +7,6 @@ Item {
     property string title
     property string text
     property string status
-    property var applicationWindow
     property bool noteTextEditing: false
     property real implicitContentHeight: titleField.implicitHeight + noteText.implicitHeight
                                          + statusLabel.implicitHeight

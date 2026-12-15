@@ -5,19 +5,18 @@ import Sailfish.Pickers 1.0
 Page {
     id: vaultsPage
     allowedOrientations: Orientation.All
-    property var applicationWindow
     property Component vaultBrowserPageComponent
     property var paths: []
     property string statusText: ""
     property string pendingOpenPath: ""
 
     function loadPaths() {
-        try { paths = JSON.parse(applicationWindow.registeredVaults) }
+        try { paths = JSON.parse(appWindow.registeredVaults) }
         catch (error) { paths = [] }
     }
 
     function savePaths() {
-        applicationWindow.registeredVaults = JSON.stringify(paths)
+        appWindow.registeredVaults = JSON.stringify(paths)
     }
 
     function vaultName(path) {
@@ -30,9 +29,8 @@ Page {
             statusText = "This vault is unavailable. Choose another folder or remove it from the list."
             return
         }
-        applicationWindow.vaultPath = vault.vaultPath
+        appWindow.vaultPath = vault.vaultPath
         pageStack.push(vaultBrowserPageComponent, {
-            applicationWindow: applicationWindow,
             vaultBrowserPageComponent: vaultBrowserPageComponent
         })
     }
@@ -51,7 +49,7 @@ Page {
         }
         paths = paths.concat([canonical])
         savePaths()
-        applicationWindow.vaultPath = canonical
+        appWindow.vaultPath = canonical
         statusText = ""
         if (paths.length === 1) pendingOpenPath = canonical
         return true
@@ -66,7 +64,7 @@ Page {
         PullDownMenu {
             MenuItem {
                 text: "Settings"
-                onClicked: pageStack.push(settingsPage, { applicationWindow: vaultsPage.applicationWindow })
+                onClicked: pageStack.push(settingsPage)
             }
             MenuItem {
                 text: "Add vault"
@@ -127,7 +125,7 @@ Page {
                         }
                         Label {
                             width: parent.width
-                            visible: vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath
+                            visible: vaultItem.vaultPath === appWindow.openOnLaunchPath
                             text: "Opens on launch"
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: vaultItem.highlighted ? Theme.highlightColor : Theme.primaryColor
@@ -137,13 +135,11 @@ Page {
                     menu: ContextMenu {
                         MenuItem {
                             visible: vaultsPage.paths.length > 1
-                            text: vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath
+                            text: vaultItem.vaultPath === appWindow.openOnLaunchPath
                                     ? "Stop opening on launch" : "Open on launch"
                             onClicked: {
-                                if (vaultItem.vaultPath === vaultsPage.applicationWindow.openOnLaunchPath)
-                                    vaultsPage.applicationWindow.openOnLaunchPath = ""
-                                else
-                                    vaultsPage.applicationWindow.openOnLaunchPath = vaultItem.vaultPath
+                                appWindow.openOnLaunchPath = vaultItem.vaultPath === appWindow.openOnLaunchPath 
+                                    ? "" : vaultItem.vaultPath
                             }
                         }
                         MenuItem {
@@ -157,10 +153,10 @@ Page {
                                         if (page.paths[i] !== path) next.push(page.paths[i])
                                     page.paths = next
                                     page.savePaths()
-                                    if (page.applicationWindow.vaultPath === path)
-                                        page.applicationWindow.vaultPath = ""
-                                    if (page.applicationWindow.openOnLaunchPath === path)
-                                        page.applicationWindow.openOnLaunchPath = ""
+                                    if (appWindow.vaultPath === path)
+                                        appWindow.vaultPath = ""
+                                    if (appWindow.openOnLaunchPath === path)
+                                        appWindow.openOnLaunchPath = ""
                                 })
                             }
                         }

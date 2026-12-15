@@ -9,7 +9,6 @@ Item {
     property string text
     property string status
     property string notePath
-    property var applicationWindow
     property bool editingSessionActive: false
     property real implicitContentHeight: titleField.implicitHeight
                                          + documentEditor.implicitHeight

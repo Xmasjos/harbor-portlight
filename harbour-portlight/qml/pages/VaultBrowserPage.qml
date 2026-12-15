@@ -6,7 +6,6 @@ import "../components"
 Page {
     allowedOrientations: Orientation.All
     id: vaultBrowserPage
-    property var applicationWindow
     property Component vaultBrowserPageComponent
     property string currentFolder: ""
     property string scanStatus: "Loading vault…"
@@ -81,7 +80,7 @@ Page {
         for (var i = 0; i < result.entries.length; i++) {
             var entry = result.entries[i]
             if (imageSelectionMode && entry.type !== "folder" && entry.type !== "image") continue
-            if (entry.type === "unsupported" && !applicationWindow.showUnsupportedFiles) continue
+            if (entry.type === "unsupported" && !appWindow.showUnsupportedFiles) continue
             if (entry.type === "image") imageCount++
             entry.excerpt = entry.excerpt || ""
             entries.push(entry)
@@ -100,7 +99,6 @@ Page {
         pageStack.push(notePage, {
             notePath: notePath,
             // noteLoading: true,
-            // applicationWindow: vaultBrowserPage.applicationWindow,
             // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
         })
         // vault.readNoteAsync(path, noteRequestId)
@@ -140,7 +138,7 @@ Page {
 
     function createUntitledNote() {
         var base = currentFolder.length ? currentFolder + "/" : ""
-        var created = applicationWindow.createNoteWithUniqueName(function(suffix) {
+        var created = appWindow.createNoteWithUniqueName(function(suffix) {
             return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
         }, function(path) { return vault.createNote(path, "") })
         var path = created.path
@@ -149,7 +147,6 @@ Page {
             pageStack.push(notePage, {
                 notePath: path,
                 noteContent: "",
-                // applicationWindow: vaultBrowserPage.applicationWindow,
                 // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
             })
         } else {
@@ -171,7 +168,6 @@ Page {
 
     function askPath(title, initialText, placeholder, callback, destination, destinationType, properties) {
         properties = properties || ({})
-        properties.applicationWindow = vaultBrowserPage.applicationWindow
         pageStack.push(pathDialog, {
             dialogTitle: title,
             initialText: initialText,
@@ -209,15 +205,13 @@ Page {
             MenuItem {
                 text: "Settings"
                 visible: !vaultBrowserPage.imageSelectionMode
-                onClicked: pageStack.push(settingsPage, {
-                    applicationWindow: vaultBrowserPage.applicationWindow
-                })
+                onClicked: pageStack.push(settingsPage)
             }
             MenuItem {
-                text: applicationWindow.showUnsupportedFiles ? "Hide unsupported files" : "Show unsupported files"
+                text: appWindow.showUnsupportedFiles ? "Hide unsupported files" : "Show unsupported files"
                 visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: {
-                    applicationWindow.showUnsupportedFiles = !applicationWindow.showUnsupportedFiles
+                    appWindow.showUnsupportedFiles = !appWindow.showUnsupportedFiles
                     if (!vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
                 }
             }
@@ -342,7 +336,6 @@ Page {
                         if (selectedEntry.type === "folder") {
                             pageStack.animatorPush(vaultBrowserPageComponent, {
                                 currentFolder: selectedEntry.path,
-                                applicationWindow: vaultBrowserPage.applicationWindow,
                                 vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent,
                                 imageSelectionMode: vaultBrowserPage.imageSelectionMode,
                                 imageSelectionCallback: vaultBrowserPage.imageSelectionCallback
@@ -460,7 +453,7 @@ Page {
                     destination = destinationFolder.length ? destinationFolder + "/" + copyName : copyName
                     result = vault.copyFolder(sourcePath, destination)
                 } else {
-                    var created = vaultBrowserPage.applicationWindow.createNoteWithUniqueName(function(suffix) {
+                    var created = appWindow.createNoteWithUniqueName(function(suffix) {
                         var copyName = base + " (copy" + (suffix ? " " + suffix : "") + ")" + extension
                         return destinationFolder.length ? destinationFolder + "/" + copyName : copyName
                     }, function(path) { return vault.copyNote(sourcePath, path) })
@@ -572,9 +565,9 @@ Page {
     }
 
     function enterPage() {
-        if (!applicationWindow || !applicationWindow.configurationReady) return
-        applicationWindow.currentFolder = currentFolder
-        applicationWindow.currentNote = ""
+        if (!appWindow.configurationReady) return
+        appWindow.currentFolder = currentFolder
+        appWindow.currentNote = ""
         vault.watchFolder(currentFolder)
         if (refreshPending) refreshTimer.restart()
     }
@@ -587,21 +580,21 @@ Page {
     }
 
     onCurrentFolderChanged: {
-        if (applicationWindow && visible) applicationWindow.currentFolder = currentFolder
+        if (visible) appWindow.currentFolder = currentFolder
     }
 
     Connections {
         target: vault
         onVaultPathChanged: {
-            if (vaultBrowserPage.applicationWindow.captureVaultSwitch) return
+            if (appWindow.captureVaultSwitch) return
             vaultBrowserPage.currentFolder = ""
             vaultBrowserPage.clearSearch()
             vaultBrowserPage.refreshPending = true
-            if (vaultBrowserPage.visible && applicationWindow.configurationReady) vaultBrowserPage.enterPage()
+            if (vaultBrowserPage.visible && appWindow.configurationReady) vaultBrowserPage.enterPage()
         }
         onFolderChanged: {
-            if (vaultBrowserPage.applicationWindow.captureVaultSwitch) return
-            if (!applicationWindow.configurationReady) return
+            if (vaultBrowserPage.appWindow.captureVaultSwitch) return
+            if (!appWindow.configurationReady) return
             if (vaultBrowserPage.searchActive) {
                 if (vaultBrowserPage.status === PageStatus.Active) {
                     vaultBrowserPage.searchLoading = true
@@ -634,8 +627,8 @@ Page {
     }
 
     Connections {
-        target: vaultBrowserPage.applicationWindow
-        onConfigurationReadyChanged: if (applicationWindow.configurationReady && vaultBrowserPage.visible) vaultBrowserPage.enterPage()
+        target: appWindow
+        onConfigurationReadyChanged: if (appWindow.configurationReady && vaultBrowserPage.visible) vaultBrowserPage.enterPage()
         onShowUnsupportedFilesChanged: {
             if (vaultBrowserPage.visible && !vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
         }
