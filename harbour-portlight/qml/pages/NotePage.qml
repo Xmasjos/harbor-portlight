@@ -7,13 +7,14 @@ Page {
     allowedOrientations: Orientation.All
 
     property string notePath
+    property string status: ""
 
     function titleEdited(newTitle) {
         if (markdownDocument.rename(newTitle)) {
             appWindow.currentNote = markdownDocument.filePath
             editor.forceActiveFocus()
         } else {
-            notePage.showError(markdownDocument.errorString)
+            notePage.status = markdownDocument.errorString
             text = markdownDocument.fileName
         }
     }
@@ -81,17 +82,17 @@ Page {
             TextArea {
                 id: editor
                 width: parent.width
-                height: parent.height - header.height //- fileNameField.height
+                height: parent.height - header.height
                 
                 placeholderText: "Write your Markdown here..."
-                label: "Markdown" //+ 
+                label: "Markdown"
+                       + (markdownDocument && markdownDocument.modified ? " (pending changes)" : "")
+                       + status.length ? " - " + status : ""
 
                 enabled: markdownDocument && !markdownDocument.loading
 
                 onTextChanged: {
-                    // if (markdownDocument && !markdownDocument.loading) {
                     markdownDocument.editorContents = text
-                    // }
                 }
             }
         }
@@ -118,37 +119,28 @@ Page {
         }
 
         onSavingFinished: {
-            if (success)
-                notePage.showMessage("Document saved")
-            else
-                notePage.showError("Could not save document")
+            notePage.status = success ? "Document saved" : "Could not save document"
         }
 
         onLoadingFinished: {
             if (success)
                 fileNameField.text = markdownDocument.fileName
             else
-                notePage.showError("Could not load document")
+                notePage.status = "Could not load document"
         }
 
         onExternalFileChanged: {
-            notePage.showMessage("File changed externally")
+            //TODO: Handle more intrusively - the user needs to make a choice
+            notePage.status = "File changed externally"
         }
 
         onFileDeleted: {
-            notePage.showError("File was deleted")
+            //TODO: Handle more intrusively - the user needs to make a choice
+            notePage.status = "File was deleted"
         }
 
         onErrorOccurred: {
-            notePage.showError(message)
+            notePage.status = message;
         }
-    }
-
-    function showMessage(message) {
-        console.log(message)
-    }
-
-    function showError(message) {
-        console.warn(message)
     }
 }
