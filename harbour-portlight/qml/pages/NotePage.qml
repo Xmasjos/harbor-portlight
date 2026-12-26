@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import harbour.portlight 1.0
+import "../components"
 
 Page {
     id: notePage
@@ -8,11 +9,12 @@ Page {
 
     property string notePath
     property string status: ""
+    property bool isPreviewEnabled: true
 
     function titleEdited(newTitle) {
         if (markdownDocument.rename(newTitle)) {
             appWindow.currentNote = markdownDocument.filePath
-            editor.forceActiveFocus()
+            if (!isPreviewEnabled) sourceEditor.forceActiveFocus()
         } else {
             notePage.status = markdownDocument.errorString
             text = markdownDocument.fileName
@@ -30,6 +32,13 @@ Page {
         return lastSlash < 0 ? "Vault root" : path.substring(0, lastSlash)
     }
 
+    function getNoteNameContent() {
+        var pending = markdownDocument && markdownDocument.modified ? " (pending changes)" : ""
+        var status = notePage.status.length ? " - " + notePage.status : ""
+
+        return "Note filename" + pending + status
+    }
+
     MarkdownDocument {
         id: markdownDocument
         filePath: notePage.notePath
@@ -41,6 +50,11 @@ Page {
 
         PullDownMenu {
             busy: markdownDocument && (markdownDocument.loading || markdownDocument.saving)
+
+            MenuItem {
+                text: isPreviewEnabled ? "Use source editor" : "Use preview editor"
+                onClicked: notePage.isPreviewEnabled = !notePage.isPreviewEnabled
+            }
 
             MenuItem {
                 text: "Save"
@@ -68,7 +82,8 @@ Page {
                     width: parent.width
 
                     text: markdownDocument.fileName
-                    label: "Note filename"
+                    label: getNoteNameContent()
+
                     placeholderText: "Untitled"
                     
                     EnterKey.iconSource: "image://theme/icon-m-enter-accept"
@@ -79,21 +94,28 @@ Page {
                 }
             }
 
-            TextArea {
-                id: editor
+            SourceEditor {
+                id: sourceEditor
+
+                visible: !isPreviewEnabled
+
                 width: parent.width
                 height: parent.height - header.height
-                
-                placeholderText: "Write your Markdown here..."
-                label: "Markdown"
-                       + (markdownDocument && markdownDocument.modified ? " (pending changes)" : "")
-                       + status.length ? " - " + status : ""
 
                 enabled: markdownDocument && !markdownDocument.loading
 
-                onTextChanged: {
+                onTextEdited: {
                     markdownDocument.editorContents = text
                 }
+            }
+
+            PreviewEditor {
+                id: previewEditor
+
+                visible: isPreviewEnabled
+
+                width: parent.width
+                height: parent.height - header.height
             }
         }
 
@@ -114,8 +136,8 @@ Page {
         }
 
         onEditorContentsChanged: {
-            if (editor.text !== markdownDocument.editorContents)
-                editor.text = markdownDocument.editorContents
+            if (sourceEditor.text !== markdownDocument.editorContents)
+                sourceEditor.text = markdownDocument.editorContents
         }
 
         onSavingFinished: {
