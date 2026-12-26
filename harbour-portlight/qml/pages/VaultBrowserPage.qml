@@ -601,7 +601,7 @@ Page {
             if (vaultBrowserPage.visible && appWindow.configurationReady) vaultBrowserPage.enterPage()
         }
         onFolderChanged: {
-            if (vaultBrowserPage.appWindow.captureVaultSwitch) return
+            if (appWindow.captureVaultSwitch) return
             if (!appWindow.configurationReady) return
             if (vaultBrowserPage.searchActive) {
                 if (vaultBrowserPage.status === PageStatus.Active) {
