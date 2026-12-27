@@ -98,6 +98,7 @@ Page {
                 id: sourceEditor
 
                 visible: !isPreviewEnabled
+                text: markdownDocument.editorContents
 
                 width: parent.width
                 height: parent.height - header.height
@@ -113,6 +114,7 @@ Page {
                 id: previewEditor
 
                 visible: isPreviewEnabled
+                text: isPreviewEnabled ? markdownDocument.editorContents : ""
 
                 width: parent.width
                 height: parent.height - header.height
@@ -133,11 +135,6 @@ Page {
 
         onFileNameChanged: {
             fileNameField.text = markdownDocument.fileName
-        }
-
-        onEditorContentsChanged: {
-            if (sourceEditor.text !== markdownDocument.editorContents)
-                sourceEditor.text = markdownDocument.editorContents
         }
 
         onSavingFinished: {

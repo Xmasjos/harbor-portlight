@@ -1,98 +1,35 @@
-//#ifndef MARKDOWNPARSER_H
-//#define MARKDOWNPARSER_H
+#ifndef MARKDOWNPARSER_H
+#define MARKDOWNPARSER_H
 
-//#include <QObject>
-//#include <QVariantList>
-//#include <QVariantMap>
+#include <QObject>
+#include <QVariant>
 
-//class MarkdownParser : public QObject
-//{
-//    // Q_OBJECT
-//    // Q_PROPERTY(QVariantList chunks READ chunks NOTIFY chunksChanged)
-//    // Q_PROPERTY(int chunkCount READ chunkCount NOTIFY chunksChanged)
-//    // Q_PROPERTY(bool parsing READ parsing NOTIFY parsingChanged)
+class MarkdownParser : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged)
+    Q_PROPERTY(QVariantMap root READ root NOTIFY resultChanged)
+    Q_PROPERTY(QVariantList blocks READ blocks NOTIFY resultChanged)
+    Q_PROPERTY(QString errorString READ errorString NOTIFY resultChanged)
 
-//public:
-//    MarkdownParseResult parse(const QString &markdown);
+public:
+    explicit MarkdownParser(QObject *parent = nullptr);
 
-////     explicit MarkdownParser(QObject *parent = nullptr);
-////     ~MarkdownParser();
+    QString source() const;
+    void setSource(const QString &source);
+    QVariantMap root() const;
+    QVariantList blocks() const;
+    QString errorString() const;
 
-////     QVariantList chunks() const;
-////     int chunkCount() const;
-////     bool parsing() const;
+signals:
+    void sourceChanged();
+    void resultChanged();
 
-////     Q_INVOKABLE bool parse(const QString &markdown);
-////     Q_INVOKABLE bool parseFile(const QString &path);
-////     Q_INVOKABLE QVariantMap chunkAt(int index) const;
+private:
+    QString m_source;
+    QVariantMap m_root;
+    QVariantList m_blocks;
+    QString m_errorString;
+};
 
-//// signals:
-////     void chunksChanged();
-////     void parsingChanged();
-////     void parseReady(bool success, const QString &error);
-
-//// private:
-////     void setParsing(bool parsing);
-
-////     QVariantList m_chunks;
-////     bool m_parsing;
-////     int m_requestId;
-//};
-
-//struct MarkdownParseResult
-//{
-//    quint64 revision;
-
-//    QVector<MarkdownBlock> blocks;
-//};
-
-//enum class MarkdownNodeType {
-//    Document,
-
-//    Paragraph,
-//    Heading,
-//    BlockQuote,
-//    List,
-//    ListItem,
-//    CodeBlock,
-//    ThematicBreak,
-//    Table,
-//    TableRow,
-//    TableCell,
-
-//    Emphasis,
-//    Strong,
-//    Strikethrough,
-//    Link,
-//    Image,
-//    InlineCode,
-
-//    Text,
-//    SoftBreak,
-//    HardBreak
-//};
-
-//struct MarkdownNode {
-//    MarkdownNodeType type;
-
-//    QString text;
-//    QVariantMap attributes;
-
-//    QVector<MarkdownNode> children;
-//};
-
-//struct MarkdownBlock
-//{
-//    quint64 id;
-
-//    MarkdownNode node;
-
-//    QString source;
-
-//    qsizetype sourceStart;
-//    qsizetype sourceLength;
-//};
-
-
-
-//#endif // MARKDOWNPARSER_H
+#endif // MARKDOWNPARSER_H

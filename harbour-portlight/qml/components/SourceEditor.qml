@@ -7,7 +7,6 @@ Item {
 
     property alias text: editor.text
     property string label: "Markdown"
-    property bool enabled: false
 
     signal textEdited(string text)
 
@@ -17,9 +16,12 @@ Item {
         height: parent.height
         
         placeholderText: "Write your Markdown here..."
-        label: "Markdown"
+        label: sourceEditor.label
         enabled: parent.enabled
 
-        onTextChanged: parent.textEdited(text)
+        onTextChanged: {
+            if (activeFocus)
+                sourceEditor.textEdited(text)
+        }
     }
 }
