@@ -44,7 +44,9 @@ var nodes = region.children
 
 The root exposes region objects. Reading a region's `children` converts its value nodes into QML-compatible maps and lists. These values are snapshots. A region emits `childrenChanged` when its semantic tree changes.
 
-`PreviewEditor` traverses the region children and displays plain text blocks. Its QML helpers collect inline text, preserve line breaks and traverse nested blocks. The parser does not expose a separate display-block list. Source ranges are available to QML, but the preview does not edit them yet.
+`PreviewEditor` traverses the region children and displays plain text blocks. Its QML helpers collect inline text, preserve line breaks and traverse nested blocks. The parser does not expose a separate display-block list.
+
+Tapping a displayed region opens its raw Markdown in a text area. Edits replace that slice in the document immediately. The parser keeps its original source while the region is active and reparses the current document when editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. Dismissing the keyboard leaves editing active. Saving still uses the document's existing manual save action.
 
 ## File layout
 
@@ -57,4 +59,4 @@ The closely related AST types share a file pair.
 
 ## Next steps
 
-[SourceRegionEditingSpec.md](SourceRegionEditingSpec.md) describes the planned editing and autosave flow. Region editing, local parsing and 300 ms autosave are still pending. Full parsing remains available for changes that affect boundaries or document-wide context.
+[SourceRegionEditingSpec.md](SourceRegionEditingSpec.md) describes the editing and autosave flow. Local parsing and 300 ms autosave remain pending. Full parsing remains available for changes that affect boundaries or document-wide context.

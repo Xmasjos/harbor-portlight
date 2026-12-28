@@ -89,7 +89,10 @@ Page {
                     EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                     EnterKey.onClicked: notePage.titleEdited(text)
                     onActiveFocusChanged: {
-                        if (!activeFocus) notePage.titleEdited(text)
+                        if (activeFocus && previewEditor && previewEditor.editingRegion)
+                            previewEditor.finishEditing()
+                        if (!activeFocus)
+                            notePage.titleEdited(text)
                     }
                 }
             }
@@ -118,6 +121,10 @@ Page {
 
                 width: parent.width
                 height: parent.height - header.height
+
+                onTextEdited: {
+                    markdownDocument.editorContents = text
+                }
             }
         }
 

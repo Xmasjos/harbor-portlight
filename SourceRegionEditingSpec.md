@@ -47,6 +47,8 @@ A smaller interaction may replace a verified slice inside its owning region. If 
 
 ## Edit and save flow
 
+The preview supports raw region editing. It updates the document on each edit, freezes the parser source during the session, and reparses when editing ends. Tapping another region opens the reconciled region at the adjusted source position. Tapping below the note or focusing the filename closes editing. Keyboard dismissal keeps editing active. Manual saving remains available. The autosave and local-parse steps below are planned.
+
 1. Open a region's raw source in a stable editor.
 2. On each user edit, replace the corresponding slice in `MarkdownDocument.editorContents`. Update the region length and shift subsequent ranges by the UTF-16 length difference.
 3. Keep the active editor and cursor intact. Mark the region's parsed children stale while editing.
