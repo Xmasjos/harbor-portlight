@@ -19,58 +19,58 @@ Item {
     property int pendingEnd: -1
     property string pendingSource: ""
     // Temporary diagnostics for Sailfish input-panel focus handling.
-    property bool traceEditingFocus: true
-    property int traceSamples: 0
+    // property bool traceEditingFocus: true
+    // property int traceSamples: 0
 
     signal textEdited(string text)
 
-    function traceFocus(phase) {
-        if (!traceEditingFocus)
-            return
-        var editor = activeEditor
-        console.log("[PortlightEditFocus]", new Date().getTime(), phase,
-                    "editing=" + (editingRegion !== null),
-                    "editor=" + (editor !== null),
-                    "focus=" + (editor ? editor.focus : false),
-                    "activeFocus=" + (editor ? editor.activeFocus : false),
-                    "composing=" + (editor ? editor.inputMethodComposing : false),
-                    "selection=" + (editor ? editor.selectionStart + ":" + editor.selectionEnd : "-"),
-                    "keyboard=" + Qt.inputMethod.visible,
-                    "toolbar=" + toolbar.visible,
-                    "listHeight=" + regionList.height)
-    }
+    // function traceFocus(phase) {
+    //     if (!traceEditingFocus)
+    //         return
+    //     var editor = activeEditor
+    //     console.log("[PortlightEditFocus]", new Date().getTime(), phase,
+    //                 "editing=" + (editingRegion !== null),
+    //                 "editor=" + (editor !== null),
+    //                 "focus=" + (editor ? editor.focus : false),
+    //                 "activeFocus=" + (editor ? editor.activeFocus : false),
+    //                 "composing=" + (editor ? editor.inputMethodComposing : false),
+    //                 "selection=" + (editor ? editor.selectionStart + ":" + editor.selectionEnd : "-"),
+    //                 "keyboard=" + Qt.inputMethod.visible,
+    //                 "toolbar=" + toolbar.visible,
+    //                 "listHeight=" + regionList.height)
+    // }
 
-    function traceInteraction(phase) {
-        traceFocus("toolbar " + phase)
-        if (traceEditingFocus) {
-            traceSamples = 8
-            traceImmediate.restart()
-            traceDelayed.restart()
-        }
-    }
+    // function traceInteraction(phase) {
+    //     traceFocus("toolbar " + phase)
+    //     if (traceEditingFocus) {
+    //         traceSamples = 8
+    //         traceImmediate.restart()
+    //         traceDelayed.restart()
+    //     }
+    // }
 
-    Timer {
-        id: traceImmediate
-        interval: 1
-        onTriggered: previewEditor.traceFocus("next event")
-    }
+    // Timer {
+    //     id: traceImmediate
+    //     interval: 1
+    //     onTriggered: previewEditor.traceFocus("next event")
+    // }
 
-    Timer {
-        id: traceDelayed
-        interval: 50
-        repeat: true
-        onTriggered: {
-            previewEditor.traceFocus("sample " + (9 - previewEditor.traceSamples))
-            --previewEditor.traceSamples
-            if (previewEditor.traceSamples <= 0)
-                stop()
-        }
-    }
+    // Timer {
+    //     id: traceDelayed
+    //     interval: 50
+    //     repeat: true
+    //     onTriggered: {
+    //         previewEditor.traceFocus("sample " + (9 - previewEditor.traceSamples))
+    //         --previewEditor.traceSamples
+    //         if (previewEditor.traceSamples <= 0)
+    //             stop()
+    //     }
+    // }
 
-    Connections {
-        target: Qt.inputMethod
-        onVisibleChanged: previewEditor.traceFocus("input method visible changed")
-    }
+    // Connections {
+    //     target: Qt.inputMethod
+    //     onVisibleChanged: previewEditor.traceFocus("input method visible changed")
+    // }
 
     function beginEditing(region) {
         if (editingRegion || !region)
@@ -82,7 +82,7 @@ Item {
         originalLength = editLength
         draft = text.substring(editStart, editStart + editLength).replace(/\r\n|\r/g, "\n")
         editingRegion = region
-        traceFocus("begin editing")
+        // traceFocus("begin editing")
     }
 
     function rawOffset(raw, visibleOffset) {
@@ -124,7 +124,7 @@ Item {
     }
 
     function finishEditing() {
-        traceFocus("finish editing")
+        // traceFocus("finish editing")
         activeEditor = null
         editingRegion = null
         frozenSource = ""
@@ -136,22 +136,22 @@ Item {
         if (!activeEditor || !editingRegion)
             return
         var editor = activeEditor
-        traceFocus("before updateDraft")
+        // traceFocus("before updateDraft")
         updateDraft(draft.substring(0, start) + replacement + draft.substring(end))
-        traceFocus("after updateDraft")
+        // traceFocus("after updateDraft")
         editor.forceActiveFocus()
-        traceFocus("after forceActiveFocus")
+        // traceFocus("after forceActiveFocus")
         editor.select(selectionStart, selectionEnd)
-        traceFocus("after select")
+        // traceFocus("after select")
     }
 
     function applyCommand(command) {
         if (!activeEditor || !editingRegion)
             return
 
-        traceFocus("command " + command + " before commit")
+        // traceFocus("command " + command + " before commit")
         Qt.inputMethod.commit()
-        traceFocus("command " + command + " after commit")
+        // traceFocus("command " + command + " after commit")
         var start = activeEditor.selectionStart
         var end = activeEditor.selectionEnd
         if (start === end)
@@ -186,7 +186,6 @@ Item {
                 if (!marker.test(lines[i]))
                     remove = false
             }
-
 
             for (var j = 0; j < lines.length; ++j) {
                 var match = lines[j].match(anyMarker)
@@ -362,7 +361,7 @@ Item {
                     focusOutBehavior: FocusBehavior.KeepFocus
                     text: previewEditor.draft
                     onVisibleChanged: {
-                        previewEditor.traceFocus("TextArea visible changed: " + visible)
+                        // previewEditor.traceFocus("TextArea visible changed: " + visible)
                         if (visible) {
                             previewEditor.activeEditor = regionEditor
                             forceActiveFocus()
@@ -370,8 +369,8 @@ Item {
                             previewEditor.activeEditor = null
                         }
                     }
-                    onFocusChanged: previewEditor.traceFocus("TextArea focus changed")
-                    onActiveFocusChanged: previewEditor.traceFocus("TextArea activeFocus changed")
+                    // onFocusChanged: previewEditor.traceFocus("TextArea focus changed")
+                    // onActiveFocusChanged: previewEditor.traceFocus("TextArea activeFocus changed")
                     Component.onDestruction: {
                         if (previewEditor.activeEditor === regionEditor)
                             previewEditor.activeEditor = null
@@ -407,8 +406,8 @@ Item {
         visible: previewEditor.showToolbar && previewEditor.editingRegion !== null
                  && Qt.inputMethod.visible
         onCommandRequested: previewEditor.applyCommand(command)
-        onInteraction: previewEditor.traceInteraction(phase)
-        onVisibleChanged: previewEditor.traceFocus("toolbar visible changed")
+        // onInteraction: previewEditor.traceInteraction(phase)
+        // onVisibleChanged: previewEditor.traceFocus("toolbar visible changed")
     }
 
     Text {

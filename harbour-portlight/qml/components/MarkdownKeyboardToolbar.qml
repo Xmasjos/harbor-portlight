@@ -7,54 +7,48 @@ Item {
     signal commandRequested(string command)
     signal interaction(string phase)
 
-    property bool darkKeys: Theme.colorScheme === Theme.LightOnDark
-    property color keyColor: darkKeys ? "#484848" : "#f4f4f4"
-    property color keyTextColor: darkKeys ? "#eeeeee" : "#222222"
-
-    height: Theme.itemSizeSmall + 2 * Theme.paddingSmall
+    height: Theme.itemSizeExtraSmall + Theme.paddingSmall
+    width: parent.width
 
     Rectangle {
         anchors.fill: parent
-        color: toolbar.darkKeys ? "#292929" : "#dddddd"
+        color: Theme.highlightDimmerColor
     }
 
     Row {
         anchors.fill: parent
-        anchors.margins: Theme.paddingSmall
-        spacing: Theme.paddingSmall
+        spacing: 0
 
         Repeater {
+            id: buttonsRepeater
             model: [
-                { label: "B", command: "bold" },
+                { label: "B", bold: true, command: "bold" },
                 { label: "H3", command: "heading" },
                 { label: "• ≡", command: "bullet" },
                 { label: "1. ≡", command: "number" }
             ]
 
-            delegate: Item {
+            delegate: BackgroundItem {
                 id: key
-                width: (toolbar.width - 5 * Theme.paddingSmall) / 4
+                width: parent.width / 4 //buttonsRepeater.model.count
                 height: parent.height
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 4
-                    color: toolbar.darkKeys ? "#151515" : "#aaaaaa"
+                    anchors.margins: Theme.paddingSmall
+                    radius: Theme.paddingSmall
+                    color: touch.pressed ? Theme.highlightBackgroundColor : Theme.primaryColor
+                    opacity: touch.pressed ? 0.6 : 0.17
                 }
 
-                Rectangle {
-                    width: parent.width
-                    height: parent.height - 2
-                    radius: 4
-                    color: touch.pressed ? Theme.highlightColor : toolbar.keyColor
+                Label {
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMedium
+                    font.bold: modelData.bold
+                    color: touch.pressed ? Theme.highlightColor : Theme.primaryColor
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: touch.pressed ? Theme.primaryColor : toolbar.keyTextColor
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.bold: modelData.command === "bold"
-                    }
                 }
 
                 MouseArea {
