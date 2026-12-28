@@ -48,6 +48,8 @@ The root exposes region objects. Reading a region's `children` converts its valu
 
 Tapping a displayed region opens its raw Markdown in a text area. Edits replace that slice in the document immediately. The parser keeps its original source while the region is active and reparses the current document when editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. Dismissing the keyboard leaves editing active. Saving still uses the document's existing manual save action.
 
+When enabled in settings, the preview shows a keyboard-styled toolbar above the software keyboard during region editing. Bold wraps the selection or inserts paired markers. Heading 3 changes the current line. Bulleted and numbered lists operate on the selected lines or the current line. Commands update the raw draft and restore the cursor or selection without reparsing.
+
 ## File layout
 
 The implementation uses

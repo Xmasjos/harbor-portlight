@@ -117,6 +117,7 @@ Page {
                 id: previewEditor
 
                 visible: isPreviewEnabled
+                showToolbar: appWindow.showEditingToolbar
                 text: isPreviewEnabled ? markdownDocument.editorContents : ""
 
                 width: parent.width

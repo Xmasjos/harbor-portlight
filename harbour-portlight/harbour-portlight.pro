@@ -47,6 +47,7 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/SourceNoteEditor.qml \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
+    qml/components/MarkdownKeyboardToolbar.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
