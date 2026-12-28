@@ -2,19 +2,13 @@
 
 #include <md4c.h>
 #include <QByteArray>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
 namespace {
 
-struct Node
-{
-    QString type;
-    QString text;
-    QVariantMap attributes;
-    QVector<Node> children;
-    bool block = false;
-};
+using Node = MarkdownNode;
 
 struct ParseState
 {
@@ -124,86 +118,18 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
         node.text = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
                                              : QString::fromUtf8(text, int(size));
     }
-    state->stack.last().children.append(node);
+    QVector<Node> &children = state->stack.last().children;
+    if (node.type == QStringLiteral("text") && !children.isEmpty()
+            && children.last().type == QStringLiteral("text")) {
+        children.last().text += node.text;
+    } else {
+        children.append(node);
+    }
     return 0;
 }
 
-QVariantMap toVariant(const Node &node)
+int parseMarkdown(const QString &source, Node &root)
 {
-    QVariantMap result;
-    result.insert(QStringLiteral("type"), node.type);
-    if (node.type == QStringLiteral("text"))
-        result.insert(QStringLiteral("text"), node.text);
-    if (!node.attributes.isEmpty())
-        result.insert(QStringLiteral("attributes"), node.attributes);
-    if (!node.children.isEmpty()) {
-        QVariantList children;
-        for (const Node &child : node.children)
-            children.append(toVariant(child));
-        result.insert(QStringLiteral("children"), children);
-    }
-    return result;
-}
-
-void appendInlineText(const Node &node, QString &text)
-{
-    if (node.type == QStringLiteral("text"))
-        text += node.text;
-    else if (node.type == QStringLiteral("softBreak") || node.type == QStringLiteral("hardBreak"))
-        text += QLatin1Char('\n');
-    else
-        for (const Node &child : node.children)
-            appendInlineText(child, text);
-}
-
-void appendBlock(QVariantList &blocks, const QString &text)
-{
-    if (text.isEmpty())
-        return;
-    QVariantMap block;
-    block.insert(QStringLiteral("text"), text);
-    blocks.append(block);
-}
-
-// Tight lists can contain inline nodes directly alongside nested blocks.
-void collectBlocks(const Node &node, QVariantList &blocks)
-{
-    QString text;
-    for (const Node &child : node.children) {
-        if (child.block) {
-            appendBlock(blocks, text);
-            text.clear();
-            collectBlocks(child, blocks);
-        } else {
-            appendInlineText(child, text);
-        }
-    }
-    appendBlock(blocks, text);
-}
-
-} // namespace
-
-MarkdownParser::MarkdownParser(QObject *parent)
-    : QObject(parent)
-{
-    m_root.insert(QStringLiteral("type"), QStringLiteral("document"));
-}
-
-QString MarkdownParser::source() const { return m_source; }
-QVariantMap MarkdownParser::root() const { return m_root; }
-QVariantList MarkdownParser::blocks() const { return m_blocks; }
-QString MarkdownParser::errorString() const { return m_errorString; }
-
-void MarkdownParser::setSource(const QString &source)
-{
-    if (source == m_source)
-        return;
-
-    m_source = source;
-    m_root.clear();
-    m_blocks.clear();
-    m_errorString.clear();
-
     MD_PARSER parser = {};
     parser.enter_block = enterBlock;
     parser.leave_block = leaveBlock;
@@ -213,13 +139,243 @@ void MarkdownParser::setSource(const QString &source)
     ParseState state;
     const QByteArray utf8 = source.toUtf8();
     const int result = md_parse(utf8.constData(), MD_SIZE(utf8.size()), &parser, &state);
+    if (result == 0)
+        root = state.root;
+    return result;
+}
+
+bool sameNode(const Node &left, const Node &right)
+{
+    if (left.type != right.type || left.text != right.text
+            || left.attributes != right.attributes || left.children.size() != right.children.size())
+        return false;
+    for (int i = 0; i < left.children.size(); ++i) {
+        if (!sameNode(left.children.at(i), right.children.at(i)))
+            return false;
+    }
+    return true;
+}
+
+struct SourceRange
+{
+    int start;
+    int end;
+};
+
+// Propose boundaries at blank lines. These are only candidates until the
+// independently parsed nodes agree with the full-document parse.
+QVector<SourceRange> candidateRanges(const QString &source)
+{
+    QVector<SourceRange> ranges;
+    int regionStart = -1;
+    int pos = 0;
+    while (pos < source.size()) {
+        const int lineStart = pos;
+        bool blank = true;
+        while (pos < source.size() && source.at(pos) != QLatin1Char('\n')
+               && source.at(pos) != QLatin1Char('\r')) {
+            if (source.at(pos) != QLatin1Char(' ') && source.at(pos) != QLatin1Char('\t'))
+                blank = false;
+            ++pos;
+        }
+        if (pos < source.size()) {
+            const QChar newline = source.at(pos++);
+            if (newline == QLatin1Char('\r') && pos < source.size() && source.at(pos) == QLatin1Char('\n'))
+                ++pos;
+        }
+        if (blank) {
+            if (regionStart >= 0) {
+                ranges.append(SourceRange{regionStart, lineStart});
+                regionStart = -1;
+            }
+        } else if (regionStart < 0) {
+            regionStart = lineStart;
+        }
+    }
+    if (regionStart >= 0)
+        ranges.append(SourceRange{regionStart, source.size()});
+    return ranges;
+}
+
+struct RegionData
+{
+    int start;
+    int length;
+    QVector<Node> children;
+};
+
+RegionData region(const Node &root, int first, int count, int start, int end)
+{
+    RegionData result;
+    result.start = start;
+    result.length = end - start;
+    for (int i = first; i < first + count; ++i)
+        result.children.append(root.children.at(i));
+    return result;
+}
+
+QVector<RegionData> wholeDocumentRegion(const Node &root, int length)
+{
+    QVector<RegionData> regions;
+    if (!root.children.isEmpty())
+        regions.append(region(root, 0, root.children.size(), 0, length));
+    return regions;
+}
+
+QVector<RegionData> sourceRegions(const QString &source, const Node &root)
+{
+    const QVector<SourceRange> candidates = candidateRanges(source);
+    QVector<RegionData> regions;
+    int nodeIndex = 0;
+    int candidateIndex = 0;
+    qint64 parsedUnits = 0;
+    const qint64 budget = qint64(source.size()) * 6 + 4096;
+
+    while (candidateIndex < candidates.size()) {
+        const int start = candidates.at(candidateIndex).start;
+        bool matched = false;
+        while (candidateIndex < candidates.size()) {
+            const int end = candidates.at(candidateIndex).end;
+            parsedUnits += end - start;
+            if (parsedUnits > budget)
+                return wholeDocumentRegion(root, source.size());
+
+            Node local;
+            if (parseMarkdown(source.mid(start, end - start), local) != 0)
+                return wholeDocumentRegion(root, source.size());
+
+            bool equal = nodeIndex + local.children.size() <= root.children.size();
+            for (int i = 0; equal && i < local.children.size(); ++i)
+                equal = sameNode(local.children.at(i), root.children.at(nodeIndex + i));
+
+            if (equal) {
+                // A definition-only candidate has no rendered nodes. Its source
+                // remains in the gap between regions.
+                if (!local.children.isEmpty()) {
+                    regions.append(region(root, nodeIndex, local.children.size(), start, end));
+                    nodeIndex += local.children.size();
+                }
+                ++candidateIndex;
+                matched = true;
+                break;
+            }
+            ++candidateIndex;
+        }
+        if (!matched)
+            return wholeDocumentRegion(root, source.size());
+    }
+    if (nodeIndex != root.children.size())
+        return wholeDocumentRegion(root, source.size());
+    return regions;
+}
+
+} // namespace
+
+MarkdownParser::MarkdownParser(QObject *parent)
+    : QObject(parent), m_root(new MarkdownAst(this))
+{
+}
+
+QString MarkdownParser::source() const { return m_source; }
+MarkdownAst *MarkdownParser::root() const { return m_root; }
+QString MarkdownParser::errorString() const { return m_errorString; }
+
+void MarkdownParser::setSource(const QString &source)
+{
+    if (source == m_source)
+        return;
+
+    const QString previous = m_source;
+    m_source = source;
+    rebuild(previous);
+    emit sourceChanged();
+}
+
+void MarkdownParser::reparse()
+{
+    rebuild(m_source);
+}
+
+void MarkdownParser::rebuild(const QString &previousSource)
+{
+    const QString previousError = m_errorString;
+    m_errorString.clear();
+    Node root;
+    const int result = parseMarkdown(m_source, root);
+    QVector<RegionData> data;
     if (result != 0) {
         m_errorString = QStringLiteral("Markdown parsing failed (%1)").arg(result);
     } else {
-        m_root = toVariant(state.root);
-        collectBlocks(state.root, m_blocks);
+        data = sourceRegions(m_source, root);
     }
 
-    emit sourceChanged();
-    emit resultChanged();
+    const QList<MarkdownRegion *> old = m_root->m_regions;
+    QList<MarkdownRegion *> updated;
+    QVector<MarkdownRegion *> rangeChanges;
+    QVector<MarkdownRegion *> childChanges;
+
+    // Keep identical regions at both ends, and reuse a single changed region
+    // when the surrounding regions establish its identity.
+    const auto sameSource = [&](int oldIndex, int newIndex) {
+        const MarkdownRegion *region = old.at(oldIndex);
+        const RegionData &next = data.at(newIndex);
+        return region->m_length == next.length
+            && previousSource.mid(region->m_start, region->m_length)
+                == m_source.mid(next.start, next.length);
+    };
+    int prefix = 0;
+    while (prefix < old.size() && prefix < data.size() && sameSource(prefix, prefix))
+        ++prefix;
+    int suffix = 0;
+    while (suffix < old.size() - prefix && suffix < data.size() - prefix
+           && sameSource(old.size() - 1 - suffix, data.size() - 1 - suffix))
+        ++suffix;
+    const bool reuseMiddle = old.size() - prefix - suffix == 1
+                          && data.size() - prefix - suffix == 1;
+
+    for (int i = 0; i < data.size(); ++i) {
+        const RegionData &next = data.at(i);
+        MarkdownRegion *region = nullptr;
+        if (i < prefix || reuseMiddle)
+            region = old.at(i);
+        else if (i >= data.size() - suffix)
+            region = old.at(old.size() - (data.size() - i));
+
+        if (!region) {
+            region = new MarkdownRegion(m_nextId++, m_root);
+            region->m_start = next.start;
+            region->m_length = next.length;
+            region->m_children = next.children;
+        } else {
+            if (region->m_start != next.start || region->m_length != next.length) {
+                region->m_start = next.start;
+                region->m_length = next.length;
+                rangeChanges.append(region);
+            }
+            bool equal = region->m_children.size() == next.children.size();
+            for (int j = 0; equal && j < next.children.size(); ++j)
+                equal = sameNode(region->m_children.at(j), next.children.at(j));
+            if (!equal) {
+                region->m_children = next.children;
+                childChanges.append(region);
+            }
+        }
+        updated.append(region);
+    }
+
+    m_root->m_regions = updated;
+    for (MarkdownRegion *region : rangeChanges)
+        emit region->sourceRangeChanged();
+    for (MarkdownRegion *region : childChanges)
+        emit region->childrenChanged();
+    if (old != updated) {
+        emit m_root->childrenChanged();
+        const QSet<MarkdownRegion *> retained = QSet<MarkdownRegion *>::fromList(updated);
+        for (MarkdownRegion *region : old) {
+            if (!retained.contains(region))
+                region->deleteLater();
+        }
+    }
+    if (previousError != m_errorString)
+        emit errorChanged();
 }

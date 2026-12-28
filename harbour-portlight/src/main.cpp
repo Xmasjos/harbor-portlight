@@ -9,6 +9,7 @@
 
 #include "vaultbackend.h"
 #include "markdownDocument.h"
+#include "markdownast.h"
 #include "markdownparser.h"
 
 Q_LOGGING_CATEGORY(lcApplication, "portlight.app")
@@ -27,6 +28,10 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<MarkdownDocument>("harbour.portlight", 1, 0, "MarkdownDocument");
     qmlRegisterType<MarkdownParser>("harbour.portlight", 1, 0, "MarkdownParser");
+    qmlRegisterUncreatableType<MarkdownAst>("harbour.portlight", 1, 0, "MarkdownAst",
+                                           "Created by MarkdownParser");
+    qmlRegisterUncreatableType<MarkdownRegion>("harbour.portlight", 1, 0, "MarkdownRegion",
+                                              "Created by MarkdownParser");
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     VaultBackend vault;

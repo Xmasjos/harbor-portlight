@@ -17,6 +17,7 @@ CONFIG += sailfishapp
 INCLUDEPATH += ../md4c/src
 
 SOURCES += src/main.cpp \
+    src/markdownast.cpp \
     src/markdownparser.cpp \
     src/markdownDocument.cpp \
     src/markdownFileWorker.cpp \
@@ -27,6 +28,7 @@ SOURCES += src/main.cpp \
     ../md4c/src/md4c.c
 
 HEADERS += src/vaultbackend.h \
+    src/markdownast.h \
     src/markdownparser.h \
     src/markdownDocument.h \
     src/markdownFileWorker.h \

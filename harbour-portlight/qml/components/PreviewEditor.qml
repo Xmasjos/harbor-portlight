@@ -7,6 +7,43 @@ Item {
 
     property string text
 
+    function inlineText(node) {
+        if (node.type === "text")
+            return node.text
+        if (node.type === "softBreak" || node.type === "hardBreak")
+            return "\n"
+        var result = ""
+        var children = node.children || []
+        for (var i = 0; i < children.length; ++i)
+            result += inlineText(children[i])
+        return result
+    }
+
+    function appendBlocks(node, blocks) {
+        var children = node.children || []
+        var text = ""
+        for (var i = 0; i < children.length; ++i) {
+            var child = children[i]
+            if (child.block) {
+                if (text.length)
+                    blocks.push(text)
+                text = ""
+                appendBlocks(child, blocks)
+            } else {
+                text += inlineText(child)
+            }
+        }
+        if (text.length)
+            blocks.push(text)
+    }
+
+    function displayBlocks(children) {
+        var blocks = []
+        for (var i = 0; i < children.length; ++i)
+            appendBlocks(children[i], blocks)
+        return blocks
+    }
+
     MarkdownParser {
         id: parser
         source: previewEditor.text
@@ -15,22 +52,25 @@ Item {
     SilicaListView {
         anchors.fill: parent
         clip: true
-        model: parser.blocks
+        model: parser.root.children
         spacing: Theme.paddingMedium
 
-        delegate: Item {
+        delegate: Column {
+            property var region: modelData
             width: ListView.view.width
-            height: blockText.implicitHeight
+            spacing: Theme.paddingMedium
 
-            Text {
-                id: blockText
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                text: modelData.text
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: Theme.primaryColor
-                font.pixelSize: Theme.fontSizeMedium
+            Repeater {
+                model: previewEditor.displayBlocks(region.children)
+                delegate: Text {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    text: modelData
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeMedium
+                }
             }
         }
 
