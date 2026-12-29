@@ -42,9 +42,7 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \
     qml/components/VaultEntryDelegate.qml \
     qml/components/RichTextArea.qml \
-    qml/components/PreviewNoteEditor.qml \
     qml/components/PreviewSourceMapper.js \
-    qml/components/SourceNoteEditor.qml \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
     qml/components/MarkdownKeyboardToolbar.qml \
