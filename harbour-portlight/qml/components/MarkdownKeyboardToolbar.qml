@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import QtFeedback 5.0
 import Sailfish.Silica 1.0
+import Nemo.DBus 2.0
 
 Item {
     id: toolbar
@@ -50,7 +51,7 @@ Item {
             return "H" + headingCommand.slice(-1)
         if (key.group === "list")
             return lists[defaultIndex("list")].label
-        return key.label
+        return key.label || ""
     }
 
     function defaultIndex(group) {
@@ -102,6 +103,12 @@ Item {
     function playPressFeedback() {
         if (pressEffect.supported)
             pressEffect.play()
+
+        // The sound-only event uses the system's Touch screen tones setting.
+        pressTone.typedCall("Play", [
+            { type: "s", value: "keyboard_option" },
+            { type: "a{sv}", value: [] }
+        ])
     }
 
     onVisibleChanged: {
@@ -112,6 +119,14 @@ Item {
     ThemeEffect {
         id: pressEffect
         effect: ThemeEffect.PressWeak
+    }
+
+    DBusInterface {
+        id: pressTone
+        bus: DBus.SystemBus
+        service: "com.nokia.NonGraphicFeedback1.Backend"
+        path: "/com/nokia/NonGraphicFeedback1"
+        iface: "com.nokia.NonGraphicFeedback1"
     }
 
     Timer {
@@ -214,6 +229,7 @@ Item {
                                 toolbar.playPressFeedback()
                         }
                     }
+
 
                     onPressed: {
                         endInteraction.stop()
