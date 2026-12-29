@@ -8,16 +8,23 @@ Item {
     signal commandStarted()
     signal interaction(string phase)
 
+    readonly property bool lightAmbience: Theme.colorScheme === Theme.DarkOnLight
     property bool interacting: false
     property string headingCommand: "heading3"
     property string listCommand: "bullet"
     property string openGroup: ""
-    property int highlightedOption: -1
+    property bool sliding: false
+    property real slideX: 0
+    readonly property int highlightedOption: {
+        if (!openGroup)
+            return -1
+        return sliding ? optionAt(slideX) : defaultIndex(openGroup)
+    }
     property real keyCenter: 0
     property real keyWidth: 0
     property bool expanded: false
     property real cellWidth: Math.min(Theme.itemSizeExtraSmall,
-                                      (width - 2 * Theme.paddingSmall) / options.length)
+        Math.max(0, width - 4 * Theme.paddingSmall) / options.length)
     property real expandedWidth: cellWidth * options.length + 2 * Theme.paddingSmall
     property real expandedX: Math.max(Theme.paddingSmall,
         Math.min(width - expandedWidth - Theme.paddingSmall,
@@ -60,7 +67,6 @@ Item {
         keyWidth = width
         expanded = false
         openGroup = group
-        highlightedOption = defaultIndex(group)
         expandTimer.restart()
     }
 
@@ -68,7 +74,7 @@ Item {
         expandTimer.stop()
         openGroup = ""
         expanded = false
-        highlightedOption = -1
+        sliding = false
     }
 
     function chooseOption(index) {
@@ -83,20 +89,13 @@ Item {
         commandRequested(command)
     }
 
-    function trackOption(x, y) {
-        if (!openGroup || !expanded)
-            return
-        var cellX = x - expandedX - Theme.paddingSmall
-        if (cellX >= 0 && cellX < cellWidth * options.length) {
-            highlightedOption = Math.floor(cellX / cellWidth)
-        } else {
-            highlightedOption = -1
-        }
-    }
-
-    function isSelectedOption(index) {
-//        console.log("isselected ix " + index + " highlighted: " + toolbar.highlightedOption)
-        return toolbar.highlightedOption != -1 && toolbar.highlightedOption === index;
+    function optionAt(x) {
+        // The popup and the row both move while expanding.
+        var popupX = x - (bubble.x - toolbar.x)
+        var cellX = popupX - optionRow.x
+        if (popupX < 0 || popupX >= bubble.width || cellX < 0 || cellX >= cellWidth * options.length)
+            return -1
+        return Math.floor(cellX / cellWidth)
     }
 
     onVisibleChanged: {
@@ -117,9 +116,14 @@ Item {
     }
 
     Rectangle {
+        id: backdrop
         anchors.fill: parent
-        color: Theme.darkSecondaryColor
-//        color: "#000000" //Theme.highlightBackgroundColor
+        // Match the average tint measured at the light keyboard's top edge.
+        color: toolbar.lightAmbience
+               ? Qt.tint(Qt.lighter(Theme.highlightDimmerColor, 1.7),
+                         Theme.rgba(Theme.highlightBackgroundColor, 0.19))
+               : Qt.lighter(Theme.darkSecondaryColor, 1.02)
+        border.color: backdrop.color
     }
 
     Row {
@@ -138,15 +142,23 @@ Item {
 
             delegate: BackgroundItem {
                 id: key
-                property bool held: false
+                readonly property color foregroundColor: touch.pressed ? Theme.highlightColor : Theme.primaryColor
                 width: parent.width / buttonsRepeater.count
                 height: parent.height
 
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: Theme.paddingSmall
-                    color: touch.pressed ? Theme.secondaryColor : Theme.darkSecondaryColor
-                    opacity: touch.pressed ? 0.6 : 0.17
+                    color: {
+                        if (!touch.pressed)
+                            return Theme.darkSecondaryColor
+                        return toolbar.lightAmbience ? Theme.highlightBackgroundColor : Theme.secondaryColor
+                    }
+                    opacity: {
+                        if (touch.pressed)
+                            return 0.50
+                        return toolbar.lightAmbience ? 0 : 0.17
+                    }
                 }
 
                 Label {
@@ -160,9 +172,7 @@ Item {
                     font.bold: modelData.style === "bold"
                     font.italic: modelData.style === "italic"
                     font.strikeout: modelData.style === "strike"
-                    color: Theme.primaryColor
-//                    styleColor:
-//                    color: "#000000" //Theme.primaryColor //touch.pressed ? Theme.secondaryColor : Theme.darkSecondaryColor
+                    color: key.foregroundColor
                 }
 
                 Icon {
@@ -170,55 +180,63 @@ Item {
                     visible: !!modelData.icon
                     source: modelData.icon || ""
                     highlighted: touch.pressed
-                    color: Theme.primaryColor
-//                    color:
+                    color: key.foregroundColor
                 }
 
                 MouseArea {
                     id: touch
+                    property point pressPosition
                     anchors.fill: parent
                     preventStealing: true
+
+                    function updateSlide(x, y) {
+                        if (!toolbar.expanded)
+                            return
+                        // Keep the remembered option on a stationary hold, even if the
+                        // popup had to shift away from the key to fit on screen.
+                        if (toolbar.sliding || x !== pressPosition.x || y !== pressPosition.y) {
+                            toolbar.slideX = mapToItem(toolbar, x, y).x
+                            toolbar.sliding = true
+                        }
+                    }
+
                     onPressed: {
                         endInteraction.stop()
                         toolbar.interacting = true
-                        key.held = false
                         toolbar.closeOptions()
                         toolbar.commandStarted()
                         toolbar.interaction("pressed")
                         if (modelData.group) {
-                            key.held = true
+                            pressPosition = Qt.point(mouse.x, mouse.y)
                             toolbar.openOptions(modelData.group, key.x + key.width / 2, key.width)
                         }
                     }
                     onPositionChanged: {
-                        if (key.held) {
-                            var point = touch.mapToItem(toolbar, mouse.x, mouse.y)
-                            toolbar.trackOption(point.x, point.y)
-                        }
+                        if (modelData.group)
+                            updateSlide(mouse.x, mouse.y)
                     }
                     onReleased: {
                         toolbar.interaction("released")
-                        if (key.held && toolbar.highlightedOption >= 0)
-                            toolbar.chooseOption(toolbar.highlightedOption)
-                        else if (key.held)
-                            toolbar.closeOptions()
+                        if (modelData.group) {
+                            var insideKey = mouse.x >= 0 && mouse.x < width
+                                         && mouse.y >= 0 && mouse.y < height
+                            updateSlide(mouse.x, mouse.y)
+                            if ((toolbar.expanded || insideKey) && toolbar.highlightedOption >= 0)
+                                toolbar.chooseOption(toolbar.highlightedOption)
+                            else
+                                toolbar.closeOptions()
+                        }
                         endInteraction.restart()
                     }
                     onCanceled: {
                         toolbar.interaction("canceled")
-                        if (key.held)
+                        if (modelData.group)
                             toolbar.closeOptions()
                         endInteraction.restart()
                     }
                     onClicked: {
-                        if (key.held)
-                            return
-                        var command = modelData.command
-                        if (modelData.group === "heading")
-                            command = toolbar.headingCommand
-                        else if (modelData.group === "list")
-                            command = toolbar.listCommand
-                        toolbar.commandRequested(command)
+                        if (!modelData.group)
+                            toolbar.commandRequested(modelData.command)
                     }
                 }
             }
@@ -227,7 +245,7 @@ Item {
 
     Rectangle {
         id: bubble
-        // Keep the popup inside the preview's hit-test area.
+        // Draw above the preview content while the key retains the pointer grab.
         parent: toolbar.parent
         z: toolbar.z + 1
         visible: toolbar.visible && toolbar.openGroup !== ""
@@ -238,20 +256,22 @@ Item {
                                                               toolbar.keyCenter - width / 2)))
         y: toolbar.y - height + Theme.paddingSmall
         radius: Theme.paddingMedium
-        color: Theme.secondaryColor
-//        color: "#999999"//Theme.highlightBackgroundColor
+        color: Theme.colorScheme === Theme.LightOnDark
+               ? Qt.darker(Theme.highlightBackgroundColor, 1.45)
+               : Qt.lighter(Theme.highlightBackgroundColor, 1.45)
         clip: true
 
         Behavior on width {
             enabled: toolbar.expanded
-            NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
+            NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
         }
         Behavior on x {
             enabled: toolbar.expanded
-            NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
+            NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
         }
 
         Row {
+            id: optionRow
             x: toolbar.expanded ? Theme.paddingSmall
                : (bubble.width - toolbar.cellWidth) / 2
                  - toolbar.defaultIndex(toolbar.openGroup) * toolbar.cellWidth
@@ -259,7 +279,7 @@ Item {
 
             Behavior on x {
                 enabled: toolbar.expanded
-                NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
+                NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
             }
 
             Repeater {
@@ -269,24 +289,20 @@ Item {
                     height: parent.height
 
                     Label {
-                        anchors.centerIn: parent
+                        property bool active: index === toolbar.highlightedOption
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: modelData.label
-                        visible: toolbar.expanded || isSelectedOption(index)
-                        color: "#FFFFFF" //isSelectedOption(index) ? Theme.primaryColor : Theme.lightSecondaryColor
-//                        color: "#999999" //index === toolbar.highlightedOption ? Theme.highlightColor : Theme.secondaryColor
-                        font.bold: isSelectedOption(index)
-//                        palette.
+                        visible: toolbar.expanded || active
+                        color: active ? Theme.primaryColor : Theme.secondaryColor
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeLarge
+                        font.bold: active
+                        fontSizeMode: Text.Fit
                     }
                 }
             }
         }
     }
 }
-
-// Toolbar buttons background: dark secondary
-// on press: secondary / light secondary
-// label: primary / light primary
-
-// droplet background: button on press
-// droplet label: highlight background?
-// droplet label selected: button label
