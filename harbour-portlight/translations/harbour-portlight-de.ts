@@ -105,10 +105,6 @@
         <source>Use source editor</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>Write your Markdown here</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>SourceEditor</name>

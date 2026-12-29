@@ -5,6 +5,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
 #include <QQuickTextDocument>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -172,9 +174,16 @@ int MarkdownDocument::sourcePosition(int start, int length, int position) const
     return start + sourceOffset(m_contents.mid(start, length), position);
 }
 
-void MarkdownDocument::observeEditor(QObject *quickDocument)
+void MarkdownDocument::observeEditor(QObject *quickDocument, QObject *textEdit, QObject *input)
 {
     disconnect(m_editorChange);
+    if (m_textEdit)
+        m_textEdit->removeEventFilter(this);
+    m_textEdit = textEdit;
+    m_input = input;
+    if (m_textEdit)
+        m_textEdit->installEventFilter(this);
+
     m_editPosition = -1;
     const auto *quick = qobject_cast<QQuickTextDocument *>(quickDocument);
     if (quick && quick->textDocument()) {
@@ -185,6 +194,34 @@ void MarkdownDocument::observeEditor(QObject *quickDocument)
             m_added = added;
         });
     }
+}
+
+bool MarkdownDocument::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched != m_textEdit || !m_input)
+        return false;
+
+    // The software keyboard can deliver Return as a key or as committed text.
+    bool isReturn = false;
+    if (event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        isReturn = (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+            && !(key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier));
+    } else if (event->type() == QEvent::InputMethod) {
+        const auto *input = static_cast<QInputMethodEvent *>(event);
+        isReturn = input->commitString() == QLatin1String("\n") && input->preeditString().isEmpty()
+            && input->replacementStart() == 0 && input->replacementLength() == 0;
+    }
+
+    if (!isReturn)
+        return false;
+    QVariant handled;
+    QMetaObject::invokeMethod(m_input, "continueList", Qt::DirectConnection,
+                              Q_RETURN_ARG(QVariant, handled));
+    if (!handled.toBool())
+        return false;
+    event->accept();
+    return true;
 }
 
 int MarkdownDocument::applyEditorText(int start, int length, const QString &text)

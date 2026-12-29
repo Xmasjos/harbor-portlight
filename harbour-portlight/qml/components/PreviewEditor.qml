@@ -270,11 +270,10 @@ Item {
             lines[0] = lines[0].replace(/^ {0,3}#{1,6}(?:[ \t]+|$)/, "")
             lines[0] = "######".substring(0, Number(command.slice(-1))) + " " + lines[0]
         } else {
-            var anyMarker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+(?:\[([ xX])\](?:[ \t]+|$))?/
             var matches = []
             var remove = true
             for (var i = 0; i < lines.length; ++i) {
-                var match = lines[i].match(anyMarker)
+                var match = activeInput.listMarker(lines[i])
                 matches.push(match)
                 var kind = ""
                 if (match) {
@@ -399,53 +398,13 @@ Item {
     Component {
         id: regionInput
 
-        TextArea {
+        SourceEditor {
             id: editInput
 
-            property int sourceStart: 0
-            property int sourceLength: 0
-            property bool initialized: false
-            readonly property string committedText: editor.text
-
-            placeholderText: qsTr("Write your Markdown here")
-            inputMethodHints: Qt.ImhNoAutoUppercase
+            document: preview.document
             focusOutBehavior: FocusBehavior.KeepFocus
             // Silica otherwise treats a toolbar press as an outside click.
             softwareInputPanelEnabled: !toolbar.interacting
-
-            function startEditing(start, length, cursorAt) {
-                sourceStart = start
-                sourceLength = length
-                editor.text = preview.document.editorText(start, length)
-                cursorPosition = Math.min(cursorAt, committedText.length)
-                preview.document.observeEditor(editor.textDocument)
-                initialized = true
-            }
-
-            function syncText() {
-                if (!initialized)
-                    return
-                var length = preview.document.applyEditorText(sourceStart, sourceLength, committedText)
-                if (length >= 0)
-                    sourceLength = length
-            }
-
-            function flush() {
-                if (activeFocus && inputMethodComposing)
-                    Qt.inputMethod.commit()
-                syncText()
-            }
-
-            function sourcePosition() {
-                return preview.document.sourcePosition(sourceStart, sourceLength, cursorPosition)
-            }
-
-            function replaceRange(start, end, replacement, selectionStart, selectionEnd) {
-                if (preview.document.replaceSelection(editor.textDocument, start, end, replacement))
-                    select(selectionStart, selectionEnd)
-            }
-
-            onCommittedTextChanged: syncText()
 
             onActiveFocusChanged: {
                 if (!activeFocus && preview.activeInput === editInput)

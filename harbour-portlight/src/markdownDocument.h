@@ -2,6 +2,7 @@
 
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QThread>
 #include <QVariantMap>
 
@@ -44,7 +45,7 @@ public:
     Q_INVOKABLE QString editorText(int start, int length) const;
     Q_INVOKABLE int editorPosition(int sourcePosition) const;
     Q_INVOKABLE int sourcePosition(int start, int length, int editorPosition) const;
-    Q_INVOKABLE void observeEditor(QObject *quickDocument);
+    Q_INVOKABLE void observeEditor(QObject *quickDocument, QObject *textEdit, QObject *input);
     Q_INVOKABLE int applyEditorText(int start, int length, const QString &text);
     Q_INVOKABLE bool replaceSelection(QObject *quickDocument, int start, int end,
                                       const QString &text);
@@ -58,6 +59,7 @@ signals:
     void errorOccurred(const QString &message);
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     enum Operation { Idle, Loading, Saving, Checking };
 
     void setOperation(Operation operation);
@@ -74,6 +76,8 @@ private:
     QString m_baseline;
     QString m_savingContents;
     QMetaObject::Connection m_editorChange;
+    QPointer<QObject> m_textEdit;
+    QPointer<QObject> m_input;
     int m_editPosition = -1;
     int m_removed = 0;
     int m_added = 0;
