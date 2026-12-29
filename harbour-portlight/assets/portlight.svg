@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 86 86">
   <title>Portlight porthole</title>
   <defs>
-    <linearGradient id="frame" x1="13%" y1="8%" x2="82%" y2="100%">
+    <linearGradient id="frame" gradientUnits="userSpaceOnUse" x1="11.18" y1="6.88" x2="70.52" y2="86">
       <stop stop-color="#d8e6e9"/>
       <stop offset=".35" stop-color="#99b7c1"/>
       <stop offset=".72" stop-color="#5a7a90"/>
@@ -17,7 +17,7 @@
       <stop offset=".52" stop-color="#463279"/>
       <stop offset="1" stop-color="#201633"/>
     </linearGradient>
-    <linearGradient id="reflection" x1="20%" y1="10%" x2="65%" y2="100%">
+    <linearGradient id="reflection" gradientUnits="userSpaceOnUse" gradientTransform="translate(8 8) scale(34 50)" x1=".2" y1=".1" x2=".65" y2="1">
       <stop stop-color="#f0dcff" stop-opacity=".54"/>
       <stop offset="1" stop-color="#b39aef" stop-opacity=".08"/>
     </linearGradient>
@@ -30,7 +30,6 @@
       <stop offset=".54" stop-color="#e4d7f7"/>
       <stop offset="1" stop-color="#9f88d4"/>
     </linearGradient>
-    <clipPath id="window"><circle cx="43" cy="43" r="32.7"/></clipPath>
     <g id="rivet">
       <circle cx="43" cy="5.1" r="1.72" fill="#c1d5e0"/>
       <circle cx="43" cy="5.24" r="1.28" fill="#2d4155"/>
@@ -38,20 +37,21 @@
     </g>
   </defs>
   <circle cx="43" cy="43" r="43" fill="url(#frame)"/>
-  <circle cx="43" cy="43" r="41.75" fill="none" stroke="url(#bevel)" stroke-width="1.1"/>
   <circle cx="43" cy="43" r="34.4" fill="#314657"/>
+  <circle cx="43" cy="43" r="32.7" fill="url(#glass)"/>
+  <path d="M14.53846 14.46154 42 8 37 39 15 58 8.71429 20.28571Z" fill="url(#reflection)"/>
+  <path d="M42 8 68 19 77 30 60 49 37 39Z" fill="#9e7ceb" opacity=".37"/>
+  <path d="m18 13 14-4-10 42-7 7Z" fill="#d5bcf7" opacity=".21"/>
+  <path d="M15 58 37 39 60 49 77 30 77 65 66 76 18 76 15.88235 73.88235Z" fill="#24183e" opacity=".59"/>
+  <path d="M18 68 42 58 68.13333 73.86667 66.7 75.3 26 79Z" fill="#60428e" opacity=".36"/>
+  <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="#21152f" stroke-opacity=".62" stroke-width="2.4" transform="translate(0 .55)"/>
+  <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="url(#wave)" stroke-width="1.6"/>
+  <circle cx="43" cy="43" r="32.7" fill="url(#inset)"/>
+  <!-- The opaque rim covers the glass artwork beyond the opening. -->
+  <path d="M43 1a42 42 0 1 1 0 84 42 42 0 1 1 0-84Z M43 9.3a33.7 33.7 0 1 1 0 67.4 33.7 33.7 0 1 1 0-67.4Z" fill="url(#frame)" fill-rule="evenodd"/>
+  <circle cx="43" cy="43" r="41.75" fill="none" stroke="url(#bevel)" stroke-width="1.1"/>
+  <path d="M43 8.6a34.4 34.4 0 1 1 0 68.8 34.4 34.4 0 1 1 0-68.8Z M43 10.3a32.7 32.7 0 1 1 0 65.4 32.7 32.7 0 1 1 0-65.4Z" fill="#314657" fill-rule="evenodd"/>
   <circle cx="43" cy="43" r="33.35" fill="none" stroke="#bfd3da" stroke-width=".75" opacity=".8"/>
-  <g clip-path="url(#window)">
-    <circle cx="43" cy="43" r="32.7" fill="url(#glass)"/>
-    <path d="M8 16 42 8 37 39 15 58Z" fill="url(#reflection)"/>
-    <path d="M42 8 68 19 77 30 60 49 37 39Z" fill="#9e7ceb" opacity=".37"/>
-    <path d="m18 13 14-4-10 42-7 7Z" fill="#d5bcf7" opacity=".21"/>
-    <path d="M15 58 37 39 60 49 77 30 77 76 16 76Z" fill="#24183e" opacity=".59"/>
-    <path d="m18 68 24-10 28 17-44 4z" fill="#60428e" opacity=".36"/>
-    <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="#21152f" stroke-opacity=".62" stroke-width="2.4" transform="translate(0 .55)"/>
-    <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="url(#wave)" stroke-width="1.6"/>
-    <circle cx="43" cy="43" r="32.7" fill="url(#inset)"/>
-  </g>
   <path d="M20 21a31.8 31.8 0 0 1 19-9.5" fill="none" stroke="#e9d8fa" stroke-opacity=".73" stroke-width=".85" stroke-linecap="round"/>
   <path d="M22 68a32.2 32.2 0 0 0 32 5" fill="none" stroke="#8c75b7" stroke-opacity=".65" stroke-width=".65" stroke-linecap="round"/>
   <use xlink:href="#rivet"/>

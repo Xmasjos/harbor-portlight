@@ -61,9 +61,10 @@ DISTFILES += qml/harbour-portlight.qml \
     ../md4c/LICENSE.md \
     ../THIRD-PARTY-NOTICES.md \
     translations/*.ts \
-    assets/portlight.svg \
     assets/openharbor/portlight.png \
     harbour-portlight.desktop
+
+RESOURCES += assets.qrc
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 

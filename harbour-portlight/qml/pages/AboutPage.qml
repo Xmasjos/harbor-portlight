@@ -18,7 +18,7 @@ Page {
 
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
-                source: Qt.resolvedUrl("portlight.svg")
+                source: "qrc:/assets/portlight.svg"
                 width: Math.min(aboutPage.width * 0.6, 360)
                 height: width
                 fillMode: Image.PreserveAspectFit
