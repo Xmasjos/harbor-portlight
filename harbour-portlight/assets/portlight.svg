@@ -1,55 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 86 86">
+  <title>Portlight porthole</title>
   <defs>
-    <linearGradient id="tile" x1=".12" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#1b3546"/>
-      <stop offset="1" stop-color="#091521"/>
+    <linearGradient id="frame" x1="13%" y1="8%" x2="82%" y2="100%">
+      <stop stop-color="#d8e6e9"/>
+      <stop offset=".35" stop-color="#99b7c1"/>
+      <stop offset=".72" stop-color="#5a7a90"/>
+      <stop offset="1" stop-color="#7899a9"/>
     </linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d2e5e5"/>
-      <stop offset=".22" stop-color="#748e91"/>
-      <stop offset=".52" stop-color="#263f49"/>
-      <stop offset=".76" stop-color="#a9c4c4"/>
-      <stop offset="1" stop-color="#435f67"/>
+    <linearGradient id="bevel" x2="0%" y2="100%">
+      <stop stop-color="#effaff"/>
+      <stop offset=".48" stop-color="#799aa7"/>
+      <stop offset="1" stop-color="#304554"/>
     </linearGradient>
-    <linearGradient id="glass" x1=".12" y1="0" x2=".85" y2="1">
-      <stop offset="0" stop-color="#58417f"/>
-      <stop offset=".42" stop-color="#30234f"/>
-      <stop offset="1" stop-color="#171326"/>
+    <linearGradient id="glass" x1="15%" y1="10%" x2="84%" y2="98%">
+      <stop stop-color="#7763b9"/>
+      <stop offset=".52" stop-color="#463279"/>
+      <stop offset="1" stop-color="#201633"/>
     </linearGradient>
-    <linearGradient id="facet" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d6c5ff" stop-opacity=".9"/>
-      <stop offset=".45" stop-color="#8b68e8" stop-opacity=".62"/>
-      <stop offset="1" stop-color="#6045b0" stop-opacity=".08"/>
+    <linearGradient id="reflection" x1="20%" y1="10%" x2="65%" y2="100%">
+      <stop stop-color="#f0dcff" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#b39aef" stop-opacity=".08"/>
     </linearGradient>
-    <clipPath id="window"><circle cx="256" cy="248" r="153"/></clipPath>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
+    <radialGradient id="inset">
+      <stop offset=".75" stop-color="#150e24" stop-opacity="0"/>
+      <stop offset="1" stop-color="#100a1c" stop-opacity=".59"/>
+    </radialGradient>
+    <linearGradient id="wave" x2="100%" y2="0%">
+      <stop stop-color="#c1a8ed"/>
+      <stop offset=".54" stop-color="#e4d7f7"/>
+      <stop offset="1" stop-color="#9f88d4"/>
+    </linearGradient>
+    <clipPath id="window"><circle cx="43" cy="43" r="32.7"/></clipPath>
+    <g id="rivet">
+      <circle cx="43" cy="5.1" r="1.72" fill="#c1d5e0"/>
+      <circle cx="43" cy="5.24" r="1.28" fill="#2d4155"/>
+      <path d="M42.28 5.78a.98.98 0 0 0 1.14.29" fill="none" stroke="#7193a5" stroke-width=".34" stroke-linecap="round"/>
+    </g>
   </defs>
-  <rect x="12" y="12" width="488" height="488" rx="112" fill="url(#tile)"/>
-  <rect x="12" y="12" width="488" height="488" rx="112" fill="none" stroke="#7896a0" stroke-opacity=".2" stroke-width="2"/>
-  <ellipse cx="256" cy="436" rx="153" ry="24" fill="#000810" opacity=".48" filter="url(#shadow)"/>
-  <circle cx="256" cy="248" r="185" fill="#09121a" opacity=".65"/>
-  <circle cx="256" cy="241" r="180" fill="url(#metal)"/>
-  <circle cx="256" cy="241" r="163" fill="#172b34" stroke="#d4e0d9" stroke-opacity=".62" stroke-width="3"/>
-  <circle cx="256" cy="241" r="153" fill="url(#glass)"/>
+  <circle cx="43" cy="43" r="43" fill="url(#frame)"/>
+  <circle cx="43" cy="43" r="41.75" fill="none" stroke="url(#bevel)" stroke-width="1.1"/>
+  <circle cx="43" cy="43" r="34.4" fill="#314657"/>
+  <circle cx="43" cy="43" r="33.35" fill="none" stroke="#bfd3da" stroke-width=".75" opacity=".8"/>
   <g clip-path="url(#window)">
-    <path d="M90 303 174 126 252 88 224 217 317 117 407 163 339 266 423 321 321 383 241 333 163 392Z" fill="url(#facet)" opacity=".66"/>
-    <path d="m174 126 78-38-28 129-79 72Z" fill="#c5aaff" opacity=".27"/>
-    <path d="m252 88 65 29-93 100Z" fill="#b39aff" opacity=".48"/>
-    <path d="m224 217 93-100 90 46-68 103Z" fill="#7852ee" opacity=".35"/>
-    <path d="m224 217 115 49 84 55-102 62-80-50-78 59-51-89Z" fill="#171326" opacity=".5"/>
-    <path d="M125 312c55-42 111-49 162-22 34 18 63 22 100 6" fill="none" stroke="#ded1ff" stroke-opacity=".72" stroke-width="7" stroke-linecap="round"/>
-    <path d="M143 333c58-27 99-28 142-8" fill="none" stroke="#a882ff" stroke-opacity=".74" stroke-width="4" stroke-linecap="round"/>
-    <path d="m149 156 25-30m137-5 19 9m44 154 28 18" fill="none" stroke="#f0eaff" stroke-opacity=".58" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="43" cy="43" r="32.7" fill="url(#glass)"/>
+    <path d="M8 16 42 8 37 39 15 58Z" fill="url(#reflection)"/>
+    <path d="M42 8 68 19 77 30 60 49 37 39Z" fill="#9e7ceb" opacity=".37"/>
+    <path d="m18 13 14-4-10 42-7 7Z" fill="#d5bcf7" opacity=".21"/>
+    <path d="M15 58 37 39 60 49 77 30 77 76 16 76Z" fill="#24183e" opacity=".59"/>
+    <path d="m18 68 24-10 28 17-44 4z" fill="#60428e" opacity=".36"/>
+    <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="#21152f" stroke-opacity=".62" stroke-width="2.4" transform="translate(0 .55)"/>
+    <path d="M9 61C25 61 28 49 43 51c12 1 17 10 34 1" fill="none" stroke="url(#wave)" stroke-width="1.6"/>
+    <circle cx="43" cy="43" r="32.7" fill="url(#inset)"/>
   </g>
-  <circle cx="256" cy="241" r="153" fill="none" stroke="#c7b3ff" stroke-opacity=".62" stroke-width="4"/>
-  <circle cx="256" cy="241" r="170" fill="none" stroke="#f0f4e8" stroke-opacity=".44" stroke-width="3"/>
-  <g fill="#162932" stroke="#bed0c8" stroke-opacity=".8" stroke-width="3">
-    <circle cx="256" cy="77" r="8"/><circle cx="372" cy="125" r="8"/>
-    <circle cx="420" cy="241" r="8"/><circle cx="372" cy="357" r="8"/>
-    <circle cx="256" cy="405" r="8"/><circle cx="140" cy="357" r="8"/>
-    <circle cx="92" cy="241" r="8"/><circle cx="140" cy="125" r="8"/>
-  </g>
-  <path d="M125 193A140 140 0 0 1 208 112" fill="none" stroke="#f5ffff" stroke-opacity=".62" stroke-width="5" stroke-linecap="round"/>
+  <path d="M20 21a31.8 31.8 0 0 1 19-9.5" fill="none" stroke="#e9d8fa" stroke-opacity=".73" stroke-width=".85" stroke-linecap="round"/>
+  <path d="M22 68a32.2 32.2 0 0 0 32 5" fill="none" stroke="#8c75b7" stroke-opacity=".65" stroke-width=".65" stroke-linecap="round"/>
+  <use xlink:href="#rivet"/>
+  <use xlink:href="#rivet" transform="rotate(45 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(90 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(135 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(180 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(225 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(270 43 43)"/>
+  <use xlink:href="#rivet" transform="rotate(315 43 43)"/>
 </svg>
