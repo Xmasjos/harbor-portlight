@@ -6,7 +6,7 @@ Page {
     allowedOrientations: Orientation.All
     id: settingsPage
     property string statusText: ""
-    property var saveDelays: [0, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 30000]
+    readonly property var saveDelays: [0, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 30000]
     property var vaultPaths: []
 
     function vaultName(path) {
@@ -90,23 +90,68 @@ Page {
                 onClicked: appWindow.showEditingToolbar = !appWindow.showEditingToolbar
             }
             TextSwitch {
-                text: "Save notes automatically"
+                text: "Note autosave"
                 description: "Save edits after a short pause"
                 automaticCheck: false
                 checked: appWindow.autoSave
                 onClicked: appWindow.autoSave = !appWindow.autoSave
             }
+
             Slider {
-                // width: parent.width
-                label: "Save delay"
-                // minimumValue: 0
-                // maximumValue: settingsPage.saveDelays.length - 1
-                // stepSize: 1
-                // Component.onCompleted: value = Math.max(0, settingsPage.saveDelays.indexOf(appWindow.saveDelay))
-                // valueText: settingsPage.saveDelayLabel(settingsPage.saveDelays[Math.round(value)])
-                // enabled: appWindow.autoSave
-                // onReleased: appWindow.saveDelay = settingsPage.saveDelays[Math.round(value)]
+                id: saveDelaySlider
+                width: parent.width
+                height: Math.max(implicitHeight, Theme.itemSizeSmall)
+                enabled: appWindow.autoSave
+                opacity: enabled ? 1.0 : Theme.opacityLow
+                minimumValue: 0
+                maximumValue: settingsPage.saveDelays.length - 1
+                stepSize: 1
+                animateValue: false
+                readonly property int previewDelay: settingsPage.saveDelays[Math.round(sliderValue)]
+                valueText: settingsPage.saveDelayLabel(down || saveDelayCommit.running
+                                                       ? previewDelay : appWindow.saveDelay)
+
+                function syncPosition() {
+                    var delays = settingsPage.saveDelays
+                    var savedDelay = appWindow.saveDelay
+                    var closest = 0
+                    for (var index = 1; index < delays.length; ++index) {
+                        if (Math.abs(delays[index] - savedDelay) < Math.abs(delays[closest] - savedDelay))
+                            closest = index
+                    }
+                    value = closest
+                }
+
+                Component.onCompleted: syncPosition()
+                Connections {
+                    target: appWindow
+                    onSaveDelayChanged: saveDelaySlider.syncPosition()
+                }
+
+                // Silica can update the value in its own release handler, including on a tap.
+                onReleased: saveDelayCommit.restart()
+
+                Timer {
+                    id: saveDelayCommit
+                    interval: 0
+                    onTriggered: {
+                        if (saveDelaySlider.enabled)
+                            appWindow.saveDelay = saveDelaySlider.previewDelay
+                        else
+                            saveDelaySlider.syncPosition()
+                    }
+                }
             }
+
+            // Silica's inline caption can create a binding loop in the slider's implicit height.
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Save delay"
+                font.pixelSize: Theme.fontSizeSmall
+                color: saveDelaySlider.down ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                opacity: saveDelaySlider.opacity
+            }
+
             SectionHeader { text: "Theme colors" }
             Grid {
                 id: themeColors
