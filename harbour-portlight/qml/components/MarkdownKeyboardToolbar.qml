@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import QtFeedback 5.0
 import Sailfish.Silica 1.0
 
 Item {
@@ -98,9 +99,19 @@ Item {
         return Math.floor(cellX / cellWidth)
     }
 
+    function playPressFeedback() {
+        if (pressEffect.supported)
+            pressEffect.play()
+    }
+
     onVisibleChanged: {
         if (!visible)
             closeOptions()
+    }
+
+    ThemeEffect {
+        id: pressEffect
+        effect: ThemeEffect.PressWeak
     }
 
     Timer {
@@ -192,17 +203,22 @@ Item {
                     function updateSlide(x, y) {
                         if (!toolbar.expanded)
                             return
+
                         // Keep the remembered option on a stationary hold, even if the
                         // popup had to shift away from the key to fit on screen.
                         if (toolbar.sliding || x !== pressPosition.x || y !== pressPosition.y) {
+                            var previousOption = toolbar.highlightedOption
                             toolbar.slideX = mapToItem(toolbar, x, y).x
                             toolbar.sliding = true
+                            if (toolbar.highlightedOption >= 0 && toolbar.highlightedOption !== previousOption)
+                                toolbar.playPressFeedback()
                         }
                     }
 
                     onPressed: {
                         endInteraction.stop()
                         toolbar.interacting = true
+                        toolbar.playPressFeedback()
                         toolbar.closeOptions()
                         toolbar.commandStarted()
                         toolbar.interaction("pressed")
