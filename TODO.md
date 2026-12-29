@@ -70,7 +70,7 @@ Current device workflow: choose a registered vault, search it, open a Markdown n
 
 - Only after text editing is reliable, consider rendering/editing inline images, links, checkboxes, and code blocks without losing source syntax.
 
-### 4.6 Add a native NotePreviewEditor
+### 4.6 Add a native PreviewNoteEditor
 
 - Keep the pure source editor available as a separate editing mode.
 - In preview mode, render inactive blocks and show the Markdown source for the block being edited; allow checkbox and link interaction without preventing direct source edits.

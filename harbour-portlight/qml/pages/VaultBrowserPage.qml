@@ -16,7 +16,6 @@ Page {
     property bool imageSelectionMode: false
     property var imageSelectionCallback
     property int searchRequestId: 0
-    property int noteRequestId: 0
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
             : "Obsidian notes"
@@ -91,41 +90,6 @@ Page {
                 : entries.length + " items"
     }
 
-    function openNote(path) {
-        // noteRequestId++
-        var notePath = vault.vaultPath + "/" + path
-        //TODO: Check if exists?
-
-        appWindow.currentNote = path
-
-        pageStack.push(notePage, {
-            notePath: notePath,
-            // noteLoading: true,
-            // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
-        })
-        // vault.readNoteAsync(path, noteRequestId)
-    }
-
-    // Connections {
-    //     target: vault
-    //     onReadNoteCompleted: {
-    //         if (requestId !== vaultBrowserPage.noteRequestId) return
-    //         if (result.ok) {
-    //             if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath) {
-    //                 pageStack.currentPage.noteContent = result.content
-    //                 pageStack.currentPage.savedContent = result.content
-    //                 pageStack.currentPage.baselineContent = result.content
-    //                 pageStack.currentPage.noteLoading = false
-    //             }
-    //         } else {
-    //             vaultBrowserPage.scanStatus = result.error
-    //             console.warn("[VaultBrowserPage] Unable to open note:", result.error)
-    //             if (pageStack.currentPage && pageStack.currentPage.notePath === relativePath)
-    //                 pageStack.pop()
-    //         }
-    //     }
-    // }
-
     function openImage(path) {
         var source = vault.imageUrl(path)
         if (!source.length) {
@@ -147,16 +111,9 @@ Page {
         var created = appWindow.createNoteWithUniqueName(function(suffix) {
             return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
         }, function(path) { return vault.createNote(path, "") })
-        var path = created.path
         var result = created.result
         if (result.ok) {
-            appWindow.currentNote = path
-
-            pageStack.push(notePage, {
-                notePath: path,
-                noteContent: "",
-                // vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent
-            })
+            appWindow.openVaultNote(vault.vaultPath, created.path, true)
         } else {
             scanStatus = result.error
             console.warn("[VaultBrowserPage] Unable to create note:", result.error)
@@ -354,7 +311,7 @@ Page {
                         } else if (selectedEntry.type === "image") {
                             vaultBrowserPage.openImage(selectedEntry.path)
                         } else if (selectedEntry.type === "note") {
-                            vaultBrowserPage.openNote(selectedEntry.path)
+                            appWindow.openVaultNote(vault.vaultPath, selectedEntry.path)
                         } else {
                             vaultBrowserPage.scanStatus = "Unsupported file type"
                         }
@@ -413,11 +370,6 @@ Page {
                     : "No matching notes"
             console.debug("[VaultBrowserPage] Note search completed; matches:", matches.length)
         }
-    }
-
-    Component {
-        id: notePage
-        NotePage {}
     }
 
     Component {

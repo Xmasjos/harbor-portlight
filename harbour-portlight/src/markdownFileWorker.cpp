@@ -1,80 +1,25 @@
 #include "markdownFileWorker.h"
 
-#include <QFile>
-#include <QFileInfo>
-#include <QSaveFile>
-
-MarkdownFileWorker::MarkdownFileWorker(const QString &filePath)
-    : m_filePath(filePath)
+MarkdownFileWorker::MarkdownFileWorker(const QString &vaultPath)
+    : m_store(vaultPath)
 {
 }
 
-void MarkdownFileWorker::loadFile()
+void MarkdownFileWorker::loadFile(const QString &relativePath)
 {
-    QFile file(m_filePath);
-
-    if (!file.open(QIODevice::ReadOnly)) {
-        emit loadFinished(false, QString(), file.errorString());
-        return;
-    }
-
-    const QString contents = QString::fromUtf8(file.readAll());
-
-    emit loadFinished(true, contents, QString());
+    emit loadFinished(m_store.readNote(relativePath));
 }
 
-void MarkdownFileWorker::saveFile(const QString &contents)
+void MarkdownFileWorker::saveFile(const QString &relativePath, const QString &contents,
+                                  const QString &baseline)
 {
-    QSaveFile file(m_filePath);
-
-    if (!file.open(QIODevice::WriteOnly)) {
-        emit saveFinished(false, file.errorString());
-        return;
-    }
-
-    const QByteArray data = contents.toUtf8();
-
-    if (file.write(data) != data.size()) {
-        const QString error = file.errorString();
-        file.cancelWriting();
-
-        emit saveFinished(false, error);
-        return;
-    }
-
-    if (!file.commit()) {
-        emit saveFinished(false, file.errorString());
-        return;
-    }
-
-    emit saveFinished(true, QString());
+    emit saveFinished(m_store.writeNote(relativePath, contents, baseline));
 }
 
-void MarkdownFileWorker::checkExternalChanges(
-    const QString &knownContents)
+void MarkdownFileWorker::checkFile(const QString &relativePath, const QString &baseline)
 {
-    if (!QFileInfo::exists(m_filePath)) {
-        emit externalCheckFinished(false, false, QString());
-        return;
-    }
-
-    QFile file(m_filePath);
-
-    if (!file.open(QIODevice::ReadOnly)) {
-        emit externalCheckFinished(true, false, file.errorString());
-        return;
-    }
-
-    const QString contents = QString::fromUtf8(file.readAll());
-
-    emit externalCheckFinished(
-        true,
-        contents != knownContents,
-        QString()
-    );
-}
-
-void MarkdownFileWorker::setFilePath(const QString &path)
-{
-    m_filePath = path;
+    const QVariantMap result = m_store.readNote(relativePath);
+    const bool available = result.value(QStringLiteral("ok")).toBool();
+    emit checkFinished(available,
+                       available && result.value(QStringLiteral("content")).toString() != baseline);
 }

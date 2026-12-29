@@ -1,431 +1,347 @@
 #include "markdownDocument.h"
+
 #include "markdownFileWorker.h"
+#include "vaultstore.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
+#include <QQuickTextDocument>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QTimer>
 
-MarkdownDocument::MarkdownDocument(QObject *parent)
-    : QObject(parent),
-      m_worker(nullptr),
-      m_operation(NoOperation),
-      m_pendingExternalCheck(false)
+namespace {
+QString editorProjection(QString source)
 {
+    source.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    source.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    source.replace(QChar(QChar::ParagraphSeparator), QLatin1Char('\n'));
+    source.replace(QChar(QChar::LineSeparator), QLatin1Char('\n'));
+    source.replace(QChar(0x00a0), QLatin1Char(' '));
+    return source;
+}
+
+int sourceOffset(const QString &source, int offset)
+{
+    int pos = 0;
+    for (int i = 0; i < offset && pos < source.size(); ++i) {
+        if (source.at(pos++) == QLatin1Char('\r') && pos < source.size()
+                && source.at(pos) == QLatin1Char('\n')) {
+            ++pos;
+        }
+    }
+    return pos;
+}
+
+QString lineEnding(const QString &source, int start)
+{
+    for (int i = start; i < source.size(); ++i) {
+        if (source.at(i) == QLatin1Char('\n'))
+            return QStringLiteral("\n");
+        if (source.at(i) == QLatin1Char('\r'))
+            return source.mid(i, source.mid(i, 2) == QStringLiteral("\r\n") ? 2 : 1);
+    }
+    return QStringLiteral("\n");
+}
+}
+
+MarkdownDocument::MarkdownDocument(QObject *parent)
+    : QObject(parent)
+{
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &MarkdownDocument::checkFile);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &MarkdownDocument::checkFile);
 }
 
 MarkdownDocument::~MarkdownDocument()
 {
-    if (m_workerThread.isRunning()) {
-        m_workerThread.quit();
-        m_workerThread.wait();
-    }
+    m_workerThread.quit();
+    m_workerThread.wait();
 }
 
-void MarkdownDocument::initializeWorker()
+QString MarkdownDocument::fileName() const
 {
-    if (m_worker)
+    return QFileInfo(m_relativePath).fileName();
+}
+
+void MarkdownDocument::open(const QString &vaultPath, const QString &relativePath)
+{
+    if (m_worker || vaultPath.isEmpty() || relativePath.isEmpty())
         return;
 
-    m_worker = new MarkdownFileWorker(m_filePath);
+    m_vaultPath = vaultPath;
+    m_relativePath = relativePath;
+    m_worker = new MarkdownFileWorker(vaultPath);
     m_worker->moveToThread(&m_workerThread);
-
-    connect(&m_workerThread, &QThread::finished,
-            m_worker, &QObject::deleteLater);
-
-    connect(m_worker, &MarkdownFileWorker::loadFinished,
-            this, &MarkdownDocument::onLoadFinished);
-
-    connect(m_worker, &MarkdownFileWorker::saveFinished,
-            this, &MarkdownDocument::onSaveFinished);
-
-    connect(m_worker, &MarkdownFileWorker::externalCheckFinished,
-            this, &MarkdownDocument::onExternalCheckFinished);
-
+    connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
+    connect(m_worker, &MarkdownFileWorker::loadFinished, this, &MarkdownDocument::onLoadFinished);
+    connect(m_worker, &MarkdownFileWorker::saveFinished, this, &MarkdownDocument::onSaveFinished);
+    connect(m_worker, &MarkdownFileWorker::checkFinished, this, &MarkdownDocument::onCheckFinished);
     m_workerThread.start();
-}
 
-void MarkdownDocument::startInitialLoad()
-{
+    emit pathChanged();
     load();
-}
-
-void MarkdownDocument::setFilePath(const QString &filePath)
-{
-    if (m_worker || filePath.isEmpty())
-        return;
-
-    m_filePath = filePath;
-
-    initializeWorker();
-
-    connect(&m_watcher, &QFileSystemWatcher::fileChanged,
-            this, &MarkdownDocument::onFileChanged);
-
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged,
-            this, &MarkdownDocument::onDirectoryChanged);
-
-    updateWatcher();
-
-    QTimer::singleShot(0, this, SLOT(startInitialLoad()));
-}
-
-QString MarkdownDocument::getFilePath() const
-{
-    return m_filePath;
-}
-
-QString MarkdownDocument::getFileContents() const
-{
-    return m_fileContents;
-}
-
-QString MarkdownDocument::getEditorContents() const
-{
-    return m_editorContents;
-}
-
-void MarkdownDocument::setEditorContents(const QString &contents)
-{
-    if (m_editorContents == contents)
-        return;
-
-    const bool wasModified = isModified();
-
-    m_editorContents = contents;
-
-    emit editorContentsChanged();
-
-    if (wasModified != isModified())
-        emit modifiedChanged(isModified());
-}
-
-QString MarkdownDocument::getFileName() const
-{
-    return QFileInfo(m_filePath).fileName();
-}
-
-
-bool MarkdownDocument::rename(const QString &newFileName)
-{
-    if (isBusy()) {
-        setError(QStringLiteral("Cannot rename while document is busy."));
-        return false;
-    }
-
-    if (newFileName.isEmpty()) {
-        setError(QStringLiteral("Filename cannot be empty."));
-        return false;
-    }
-
-    if (QFileInfo(newFileName).fileName() != newFileName) {
-        setError(QStringLiteral("Invalid filename."));
-        return false;
-    }
-
-    const QString directory = QFileInfo(m_filePath).absolutePath();
-    const QString newPath = QDir(directory).filePath(newFileName);
-
-    if (newPath == m_filePath)
-        return true;
-
-    if (QFileInfo::exists(newPath)) {
-        setError(QStringLiteral("A file with that name already exists."));
-        return false;
-    }
-
-    setOperation(Renaming);
-
-    const QString oldPath = m_filePath;
-
-    if (!QFile::rename(oldPath, newPath)) {
-        setError(QStringLiteral("Could not rename file."));
-        return false;
-    }
-
-    m_watcher.removePath(oldPath);
-
-    m_filePath = newPath;
-
-    QMetaObject::invokeMethod(
-        m_worker,
-        "setFilePath",
-        Qt::QueuedConnection,
-        Q_ARG(QString, m_filePath)
-    );
-
-    updateWatcher();
-
-    setOperation(NoOperation);
-
-    emit busyChanged();
-    emit fileNameChanged();
-
-    m_errorString.clear();
-
-    return true;
-}
-
-bool MarkdownDocument::isModified() const
-{
-    return m_editorContents != m_fileContents;
-}
-
-bool MarkdownDocument::isBusy() const
-{
-    return m_operation != NoOperation;
-}
-
-QString MarkdownDocument::errorString() const
-{
-    return m_errorString;
 }
 
 bool MarkdownDocument::load()
 {
-    if (isBusy())
+    if (!m_worker || isBusy())
         return false;
 
     setOperation(Loading);
-
-    emit loadingChanged();
-
-    m_editorContentsAtLoad = m_editorContents;
-
-    m_errorString.clear();
-
-    emit loadingStarted();
-
-    QMetaObject::invokeMethod(
-        m_worker,
-        "loadFile",
-        Qt::QueuedConnection
-    );
-
+    QMetaObject::invokeMethod(m_worker, "loadFile", Qt::QueuedConnection,
+                              Q_ARG(QString, m_relativePath));
     return true;
-}
-
-bool MarkdownDocument::reload()
-{
-    if (isModified()) {
-        setError(QStringLiteral(
-            "Cannot reload: document contains unsaved changes."
-        ));
-
-        return false;
-    }
-
-    return load();
 }
 
 bool MarkdownDocument::save()
 {
-    if (isBusy())
+    if (!m_ready || !isModified() || isBusy() || m_conflict)
         return false;
 
+    m_savingContents = m_contents;
     setOperation(Saving);
-
-    emit savingChanged();
-
-    m_errorString.clear();
-
-    emit savingStarted();
-
-    m_editorContentsAtSave = m_editorContents;
-
-    QMetaObject::invokeMethod(
-        m_worker,
-        "saveFile",
-        Qt::QueuedConnection,
-        Q_ARG(QString, m_editorContentsAtSave)
-    );
-
+    QMetaObject::invokeMethod(m_worker, "saveFile", Qt::QueuedConnection,
+                              Q_ARG(QString, m_relativePath), Q_ARG(QString, m_savingContents),
+                              Q_ARG(QString, m_baseline));
     return true;
 }
 
-bool MarkdownDocument::isLoading() const
+bool MarkdownDocument::rename(const QString &title)
 {
-    return m_operation == Loading;
+    if (!m_ready || isBusy() || m_conflict)
+        return false;
+
+    const QVariantMap result = VaultStore(m_vaultPath).renameNote(m_relativePath, title);
+    if (!result.value(QStringLiteral("ok")).toBool()) {
+        emit errorOccurred(result.value(QStringLiteral("error")).toString());
+        return false;
+    }
+
+    m_relativePath = result.value(QStringLiteral("path")).toString();
+    updateWatcher();
+    emit pathChanged();
+    return true;
 }
 
-bool MarkdownDocument::isSaving() const
+QString MarkdownDocument::saveCopy()
 {
-    return m_operation == Saving;
+    if (!m_ready || isBusy())
+        return QString();
+
+    const QFileInfo original(m_relativePath);
+    const QDir folder(original.path());
+    const VaultStore store(m_vaultPath);
+    for (int i = 1; i <= 999; ++i) {
+        const QString label = i == 1 ? tr("copy") : tr("copy %1").arg(i);
+        const QString path = QDir::cleanPath(folder.filePath(
+            original.completeBaseName() + QLatin1Char(' ') + label + QLatin1Char('.') + original.suffix()));
+        const QVariantMap result = store.createNote(path, m_contents);
+        if (result.value(QStringLiteral("ok")).toBool()) {
+            m_relativePath = path;
+            m_baseline = m_contents;
+            m_conflict = false;
+            m_available = true;
+            updateWatcher();
+            emit pathChanged();
+            emit stateChanged();
+            return path;
+        }
+
+        const QString error = result.value(QStringLiteral("error")).toString();
+        if (error != QStringLiteral("A note with that name already exists")) {
+            emit errorOccurred(error);
+            return QString();
+        }
+    }
+    emit errorOccurred(tr("Could not find an unused name for the copy"));
+    return QString();
+}
+
+QString MarkdownDocument::editorText(int start, int length) const
+{
+    return editorProjection(m_contents.mid(start, length));
+}
+
+int MarkdownDocument::editorPosition(int position) const
+{
+    return editorText(0, qBound(0, position, m_contents.size())).size();
+}
+
+int MarkdownDocument::sourcePosition(int start, int length, int position) const
+{
+    return start + sourceOffset(m_contents.mid(start, length), position);
+}
+
+void MarkdownDocument::observeEditor(QObject *quickDocument)
+{
+    disconnect(m_editorChange);
+    m_editPosition = -1;
+    const auto *quick = qobject_cast<QQuickTextDocument *>(quickDocument);
+    if (quick && quick->textDocument()) {
+        m_editorChange = connect(quick->textDocument(), &QTextDocument::contentsChange,
+                                 this, [this](int position, int removed, int added) {
+            m_editPosition = position;
+            m_removed = removed;
+            m_added = added;
+        });
+    }
+}
+
+int MarkdownDocument::applyEditorText(int start, int length, const QString &text)
+{
+    if (!m_ready || isLoading() || start < 0 || start > m_contents.size()
+            || length < 0 || length > m_contents.size() - start) {
+        return -1;
+    }
+
+    const int editPosition = m_editPosition;
+    m_editPosition = -1;
+    const QString raw = m_contents.mid(start, length);
+    const QString previous = editorProjection(raw);
+    if (previous == text)
+        return length;
+
+    int prefix = 0;
+    int suffix = 0;
+    // Use Qt's actual edit location when available. Two adjacent line endings
+    // can look identical in the editor even when their source bytes differ.
+    if (editPosition >= 0 && editPosition + m_removed <= previous.size()
+            && editPosition + m_added <= text.size()
+            && previous.left(editPosition) == text.left(editPosition)
+            && previous.mid(editPosition + m_removed) == text.mid(editPosition + m_added)) {
+        prefix = editPosition;
+        suffix = previous.size() - editPosition - m_removed;
+    } else {
+        while (prefix < previous.size() && prefix < text.size()
+               && previous.at(prefix) == text.at(prefix)) {
+            ++prefix;
+        }
+        while (suffix < previous.size() - prefix && suffix < text.size() - prefix
+               && previous.at(previous.size() - suffix - 1) == text.at(text.size() - suffix - 1)) {
+            ++suffix;
+        }
+    }
+
+    const int from = sourceOffset(raw, prefix);
+    const int to = sourceOffset(raw, previous.size() - suffix);
+    QString replacement = text.mid(prefix, text.size() - prefix - suffix);
+    if (replacement.contains(QLatin1Char('\n')))
+        replacement.replace(QStringLiteral("\n"), lineEnding(m_contents, start + from));
+
+    m_contents.replace(start + from, to - from, replacement);
+    emit editorContentsChanged();
+    emit stateChanged();
+    return length - (to - from) + replacement.size();
+}
+
+bool MarkdownDocument::replaceSelection(QObject *quickDocument, int start, int end,
+                                        const QString &text)
+{
+    const auto *quick = qobject_cast<QQuickTextDocument *>(quickDocument);
+    if (!quick || !quick->textDocument() || start < 0 || end < start
+            || end >= quick->textDocument()->characterCount()) {
+        return false;
+    }
+
+    QTextCursor cursor(quick->textDocument());
+    cursor.setPosition(start);
+    cursor.setPosition(end, QTextCursor::KeepAnchor);
+    cursor.beginEditBlock();
+    cursor.insertText(text);
+    cursor.endEditBlock();
+    return true;
 }
 
 void MarkdownDocument::setOperation(Operation operation)
 {
-    if (m_operation == operation)
-        return;
-
     m_operation = operation;
-
-    emit busyChanged();
+    emit stateChanged();
 }
 
-void MarkdownDocument::onLoadFinished(
-    bool success,
-    const QString &contents,
-    const QString &error)
+void MarkdownDocument::onLoadFinished(const QVariantMap &result)
 {
-    setOperation(NoOperation);
-
-    emit loadingChanged();
-
+    const bool success = result.value(QStringLiteral("ok")).toBool();
     if (success) {
-        const bool wasModified = isModified();
-
-        m_fileContents = contents;
-
-        // Don't discard edits made while loading.
-        if (m_editorContents == m_editorContentsAtLoad) {
-            const bool editorChanged = m_editorContents != contents;
-
-            m_editorContents = contents;
-
-            if (editorChanged)
-                emit editorContentsChanged();
-        }
-
-        m_errorString.clear();
-
-        updateWatcher();
-
-        if (wasModified != isModified())
-            emit modifiedChanged(isModified());
+        m_contents = result.value(QStringLiteral("content")).toString();
+        m_baseline = m_contents;
+        m_ready = true;
+        m_available = true;
+        m_conflict = false;
+        emit editorContentsChanged();
     } else {
-        setError(error);
+        emit errorOccurred(result.value(QStringLiteral("error")).toString());
     }
 
+    finishOperation();
     emit loadingFinished(success);
-
-    processPendingExternalCheck();
 }
 
-void MarkdownDocument::onSaveFinished(
-    bool success,
-    const QString &error)
+void MarkdownDocument::onSaveFinished(const QVariantMap &result)
 {
-    setOperation(NoOperation);
-
-    emit savingChanged();
-
+    const bool success = result.value(QStringLiteral("ok")).toBool();
     if (success) {
-        const bool wasModified = isModified();
-
-        // The worker saved the snapshot passed to save().
-        // The editor may have changed since then.
-        // We therefore need to remember exactly what was saved.
-        //
-        // See the note below about the snapshot.
-        m_fileContents = m_editorContentsAtSave;
-
-        m_errorString.clear();
-
-        updateWatcher();
-
-        if (wasModified != isModified())
-            emit modifiedChanged(isModified());
+        m_baseline = m_savingContents;
     } else {
-        setError(error);
+        m_conflict = result.value(QStringLiteral("conflict")).toBool();
+        m_pendingCheck = m_pendingCheck || m_conflict;
+        emit errorOccurred(result.value(QStringLiteral("error")).toString());
     }
 
+    m_savingContents.clear();
+    finishOperation();
     emit savingFinished(success);
-
-    processPendingExternalCheck();
 }
 
-void MarkdownDocument::onFileChanged(const QString &path)
+void MarkdownDocument::onCheckFinished(bool available, bool changed)
 {
-    Q_UNUSED(path);
-
-    updateWatcher();
-    
-    if (m_operation != Renaming)
-        checkExternalChanges();
+    m_available = available;
+    m_conflict = !available || changed;
+    finishOperation();
 }
 
-void MarkdownDocument::onDirectoryChanged(const QString &path)
+void MarkdownDocument::checkFile()
 {
-    Q_UNUSED(path);
-
-    updateWatcher();
-    
-    if (m_operation != Renaming)
-        checkExternalChanges();
-}
-
-void MarkdownDocument::checkExternalChanges()
-{
-    if (m_operation != NoOperation) {
-        m_pendingExternalCheck = true;
+    if (!m_ready)
+        return;
+    if (isBusy()) {
+        m_pendingCheck = true;
         return;
     }
 
-    setOperation(CheckingExternalChanges);
-
-    QMetaObject::invokeMethod(
-        m_worker,
-        "checkExternalChanges",
-        Qt::QueuedConnection,
-        Q_ARG(QString, m_fileContents)
-    );
-}
-
-void MarkdownDocument::onExternalCheckFinished(
-    bool exists,
-    bool changed,
-    const QString &error)
-{
-    setOperation(NoOperation);
-
-    if (!exists) {
-        emit fileDeleted();
-    } else if (!error.isEmpty()) {
-        setError(error);
-    } else if (changed) {
-        emit externalFileChanged();
-    }
-
-    processPendingExternalCheck();
-}
-
-void MarkdownDocument::processPendingExternalCheck()
-{
-    if (!m_pendingExternalCheck)
-        return;
-
-    m_pendingExternalCheck = false;
-
-    QTimer::singleShot(
-        0,
-        this,
-        &MarkdownDocument::checkExternalChanges
-    );
+    setOperation(Checking);
+    QMetaObject::invokeMethod(m_worker, "checkFile", Qt::QueuedConnection,
+                              Q_ARG(QString, m_relativePath), Q_ARG(QString, m_baseline));
 }
 
 void MarkdownDocument::updateWatcher()
 {
-    const QString file = m_filePath;
-    const QString directory = QFileInfo(file).absolutePath();
-    const QStringList watchedFiles = m_watcher.files();
-
-    for (const QString &path : watchedFiles) {
-        if (path != file)
-            m_watcher.removePath(path);
+    const QString file = VaultStore(m_vaultPath).safeNotePath(m_relativePath);
+    const QStringList files = m_watcher.files();
+    for (const QString &watched : files) {
+        if (watched != file)
+            m_watcher.removePath(watched);
     }
 
-    if (QFileInfo::exists(file) &&
-        !m_watcher.files().contains(file)) {
-        m_watcher.addPath(file);
+    const QString directory = QFileInfo(QDir(m_vaultPath).filePath(m_relativePath)).absolutePath();
+    const QStringList directories = m_watcher.directories();
+    for (const QString &watched : directories) {
+        if (watched != directory)
+            m_watcher.removePath(watched);
     }
-
-    if (!m_watcher.directories().contains(directory))
+    if ((m_ready || !file.isEmpty()) && !directories.contains(directory)
+            && QFileInfo(directory).isDir()) {
         m_watcher.addPath(directory);
+    }
+    if (!file.isEmpty() && !files.contains(file))
+        m_watcher.addPath(file);
 }
 
-void MarkdownDocument::setError(const QString &message)
+void MarkdownDocument::finishOperation()
 {
-    m_errorString = message;
-    emit errorOccurred(message);
+    updateWatcher();
+    setOperation(Idle);
+    if (m_pendingCheck) {
+        m_pendingCheck = false;
+        QTimer::singleShot(0, this, &MarkdownDocument::checkFile);
+    }
 }

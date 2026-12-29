@@ -1,5 +1,7 @@
 # Markdown parsing and preview
 
+This document describes the current implementation. See the [note page and preview editor spec](PreviewEditorSpec.md) for the target design.
+
 ## Current flow
 
 ```text
@@ -12,11 +14,11 @@ MarkdownDocument.editorContents → PreviewEditor.text → MarkdownParser.source
                                                  MarkdownNode
 ```
 
-The document owns the editable Markdown and handles file operations. The preview binds the source to its parser while visible. Parsing never writes to the document. The source editor remains available for editing the original text.
+The document owns the editable Markdown and handles file operations. The preview passes source snapshots to its parser between region edits. Parsing leaves the document source intact.
 
 ## C++ responsibilities
 
-- `MarkdownParser` accepts a source string, runs md4c and maintains the AST. Parsing is synchronous. Changing the source triggers a full parse. `reparse()` explicitly repeats it.
+- `MarkdownParser` accepts a source string, runs md4c and maintains the AST. Changing the source triggers a full parse. `reparse()` explicitly repeats it. The preview enables asynchronous parsing, which coalesces pending requests and discards results for older revisions. Region model updates run on the QML thread.
 - `MarkdownAst` is the stable QObject root. Its `children` property exposes the ordered region collection and notifies when that collection changes.
 - `MarkdownRegion` is a QObject with an ID, UTF-16 `sourceStart` and `sourceLength`, and semantic children. Range and children changes have separate notifications.
 - `MarkdownNode` is a C++ value type containing a type name, text, attributes, children and a block flag. Semantic nodes have no live properties or source ranges.
@@ -25,13 +27,13 @@ The parser owns the root and the root owns its regions through QObject parenting
 
 ## Parsing and ranges
 
-The adapter uses md4c's block, span and text callbacks to build the semantic tree. It currently uses standard Markdown with `flags = 0`. Adjacent text callbacks are combined. Link destinations, heading levels, ordered-list starts and code languages are retained where available.
+The adapter uses md4c's block, span and text callbacks to build the semantic tree. It enables `MD_FLAG_STRIKETHROUGH` and `MD_FLAG_TASKLISTS`. Adjacent text callbacks are combined. Link destinations, heading levels, list task state, ordered-list starts and code languages are retained where available.
 
 The parser first parses the full source. It proposes region boundaries at blank lines, parses candidates and extends them until their nodes match the next nodes in the full parse. A bounded amount of extra parsing is allowed. If matching fails or the budget is exceeded, the parser uses a single document-sized region.
 
 Ranges use half-open UTF-16 indices into the parser's source string. They include the final nonblank line ending where present. Separating blank lines and source without rendered nodes can remain in gaps. A region can contain several semantic nodes.
 
-Matching the current AST is a conservative grouping heuristic. It cannot establish that future edits will be independent of neighbouring regions or document-wide references. Local reparsing and source replacement are not implemented.
+Matching the current AST is a conservative grouping heuristic. It cannot establish that future edits will be independent of neighbouring regions or document-wide references. Region edits use a full parse after the session ends.
 
 ## QML and preview
 
@@ -44,11 +46,13 @@ var nodes = region.children
 
 The root exposes region objects. Reading a region's `children` converts its value nodes into QML-compatible maps and lists. These values are snapshots. A region emits `childrenChanged` when its semantic tree changes.
 
-`PreviewEditor` traverses the region children and displays plain text blocks. Its QML helpers collect inline text, preserve line breaks and traverse nested blocks. The parser does not expose a separate display-block list.
+`PreviewEditor` traverses the semantic nodes and generates a formatted, read-only view. Text leaves are escaped before insertion into the generated markup.
 
-Tapping a displayed region opens its raw Markdown in a text area. Edits replace that slice in the document immediately. The parser keeps its original source while the region is active and reparses the current document when editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. Dismissing the keyboard leaves editing active. Saving still uses the document's existing manual save action.
+Tapping a displayed region mounts a native text area for its raw Markdown. Committed changes update the underlying source slice without rebinding the field. The preview refreshes after editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. The `finishOnKeyboardHide` property lets both keyboard-dismissal variants be tested on-device. Manual save and autosave share the same document session.
 
-When enabled in settings, the preview shows a keyboard-styled toolbar above the software keyboard during region editing. Bold wraps the selection or inserts paired markers. Heading 3 changes the current line. Bulleted and numbered lists operate on the selected lines or the current line. Commands update the raw draft and restore the cursor or selection without reparsing.
+When enabled in settings, the preview shows a keyboard-styled toolbar above the software keyboard during region editing. Bold, italic and strikethrough wrap the selection or insert paired markers. Link inserts Markdown link syntax and selects the label or URL placeholder.
+
+Heading and list keys apply their last chosen option on tap. Holding a key opens a bubble with H1–H6 or checkbox, bulleted and numbered lists. Drag to an option and release, or release the key and tap an option. Heading changes the current line. Lists operate on the selected lines or the current line. Commands edit the native text document and restore the cursor or selection without reparsing.
 
 ## File layout
 
@@ -58,7 +62,3 @@ The implementation uses
 - `markdownparser.h/.cpp` for the md4c adapter, region construction and reconciliation.
 
 The closely related AST types share a file pair.
-
-## Next steps
-
-[SourceRegionEditingSpec.md](SourceRegionEditingSpec.md) describes the editing and autosave flow. Local parsing and 300 ms autosave remain pending. Full parsing remains available for changes that affect boundaries or document-wide context.

@@ -35,6 +35,16 @@ ApplicationWindow {
         return { path: path, result: result }
     }
 
+    function openVaultNote(vaultRoot, relativePath, openInSourceEditor) {
+        currentNote = relativePath
+        pageStack.push(notePage, {
+            noteVault: vaultRoot,
+            notePath: relativePath,
+            usePreview: !openInSourceEditor,
+            focusSourceOnOpen: !!openInSourceEditor
+        })
+    }
+
     ConfigurationGroup {
         id: persistedSettings
         path: "/apps/harbour-portlight"
@@ -43,8 +53,8 @@ ApplicationWindow {
         property string vaultPath: ""
         property string registeredVaults: "[]"
         property string openOnLaunchPath: ""
-        property bool autoSave: false
-        property int saveDelay: 3000
+        property bool autoSave: true
+        property int saveDelay: 300
         property bool showUnsupportedFiles: false
         property bool showEditingToolbar: true
         property bool loadRemoteImages: true
@@ -64,6 +74,7 @@ ApplicationWindow {
             return
         }
         try {
+            var captureVaultRoot = vault.vaultPath
             var folder = quickNoteFolder
             var folderResult = vault.listVaultEntries(folder)
             if (!folderResult.ok && folder.length) {
@@ -85,7 +96,6 @@ ApplicationWindow {
                 return (folder.length ? folder + "/" : "") + base
                         + (suffix ? " " + suffix : "") + ".md"
             }, function(path) { return vault.createNote(path, "") })
-            var path = created.path
             var result = created.result
             if (!result.ok) {
                 pageStack.push(quickCaptureErrorPage, {
@@ -93,12 +103,7 @@ ApplicationWindow {
                 })
                 return
             }
-            pageStack.push(notePage, {
-                notePath: path,
-                noteContent: "",
-                vaultBrowserPageComponent: vaultBrowserPageFactory,
-                quickCapture: true
-            })
+            openVaultNote(captureVaultRoot, created.path, true)
             appWindow.activate()
         } finally {
             if (originalVaultPath.length) vault.setVaultPath(originalVaultPath)
@@ -111,15 +116,8 @@ ApplicationWindow {
         var created = appWindow.createNoteWithUniqueName(function(suffix) {
             return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
         }, function(path) { return vault.createNote(path, "") })
-        var path = created.path
-        var result = created.result
-        if (result.ok) {
-            currentNote = path
-            pageStack.push(notePage, {
-                notePath: path,
-                noteContent: "",
-                vaultBrowserPageComponent: vaultBrowserPageFactory
-            })
+        if (created.result.ok) {
+            openVaultNote(vault.vaultPath, created.path, true)
             appWindow.activate()
         }
     }
@@ -160,7 +158,7 @@ ApplicationWindow {
 
     Component {
         id: notePage
-        NotePage { /*vaultBrowserPageComponent: vaultBrowserPageFactory*/ }
+        NotePage {}
     }
 
     Component {

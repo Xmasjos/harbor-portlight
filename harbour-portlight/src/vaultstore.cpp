@@ -217,14 +217,26 @@ QVariantMap VaultStore::readNote(const QString &relativePath) const
     }
 
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    if (!file.open(QIODevice::ReadOnly)) {
         qCWarning(lcStorage) << "Unable to read note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
     }
 
+    const QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
+
+    QString content = QString::fromUtf8(bytes);
+    if (bytes.startsWith("\xef\xbb\xbf") && content.toUtf8() != bytes)
+        content.prepend(QChar(0xfeff));
+    if (content.toUtf8() != bytes) {
+        return {{QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("This note is not valid UTF-8")}};
+    }
+
     qCDebug(lcStorage) << "Note read";
     return {{QStringLiteral("ok"), true},
-            {QStringLiteral("content"), QString::fromUtf8(file.readAll())}};
+            {QStringLiteral("content"), content}};
 }
 
 QString VaultStore::imageUrl(const QString &relativePath) const
@@ -318,28 +330,29 @@ QVariantMap VaultStore::importImage(const QString &sourcePath,
 QVariantMap VaultStore::writeNote(const QString &relativePath, const QString &content,
                                     const QString &expectedContent) const
 {
-    const QString path = safeDestinationPath(m_vaultPath, relativePath);
+    const QString path = resolveSafeNotePath(m_vaultPath, relativePath);
     if (path.isEmpty()) {
-        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Note is outside the vault")}};
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("conflict"), true},
+                {QStringLiteral("error"), QStringLiteral("The note is no longer available")}};
     }
+    QSaveFile file(path);
+    const QByteArray bytes = content.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+        qCWarning(lcStorage) << "Unable to write note:" << file.errorString();
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
+    }
+
     QFile current(path);
-    if (current.open(QIODevice::ReadOnly)) {
-        if (QString::fromUtf8(current.readAll()) != expectedContent) {
-            qCWarning(lcStorage) << "Note save blocked by an external change";
-            return {{QStringLiteral("ok"), false},
-                    {QStringLiteral("conflict"), true},
-                    {QStringLiteral("error"), QStringLiteral("The note changed outside this app")}};
-        }
-    } else {
-        qCWarning(lcStorage) << "Note save blocked because the current note could not be read";
+    if (resolveSafeNotePath(m_vaultPath, relativePath) != path || !current.open(QIODevice::ReadOnly)
+            || current.readAll() != expectedContent.toUtf8() || current.error() != QFileDevice::NoError) {
+        file.cancelWriting();
+        qCWarning(lcStorage) << "Note save blocked by an external change";
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("conflict"), true},
                 {QStringLiteral("error"), QStringLiteral("The note changed outside this app")}};
     }
-    QSaveFile file(path);
-    const QByteArray bytes = content.toUtf8();
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
-            || file.write(bytes) != bytes.size() || !file.commit()) {
+    current.close();
+    if (!file.commit()) {
         qCWarning(lcStorage) << "Unable to save note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
     }
@@ -358,7 +371,7 @@ QVariantMap VaultStore::createNote(const QString &relativePath, const QString &c
     }
     QSaveFile file(path);
     const QByteArray bytes = content.toUtf8();
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
+    if (!file.open(QIODevice::WriteOnly)
             || file.write(bytes) != bytes.size() || !file.commit()) {
         qCWarning(lcStorage) << "Unable to create note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};

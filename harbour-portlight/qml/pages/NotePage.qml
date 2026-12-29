@@ -1,47 +1,132 @@
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 import harbour.portlight 1.0
 import "../components"
 
 Page {
     id: notePage
-    allowedOrientations: Orientation.All
 
+    property string noteVault
     property string notePath
-    property string status: ""
-    property bool isPreviewEnabled: true
+    property bool usePreview: true
+    property bool focusSourceOnOpen: false
+    property bool finishOnKeyboardHide: false
+    property string notice: ""
+    property bool reloadRequested: false
+    property bool autoSavePending: false
+    property int editorPosition: 0
 
-    function titleEdited(newTitle) {
-        if (markdownDocument.rename(newTitle)) {
-            appWindow.currentNote = markdownDocument.filePath
-            if (!isPreviewEnabled) sourceEditor.forceActiveFocus()
+    allowedOrientations: Orientation.All
+    backNavigation: !noteDocument.modified && !noteDocument.saving
+                    && !(surface.item && surface.item.composing)
+
+    function flush() {
+        if (surface.item)
+            surface.item.flush()
+    }
+
+    function switchEditor() {
+        flush()
+        if (surface.item)
+            editorPosition = surface.item.sourcePosition()
+        usePreview = !usePreview
+    }
+
+    function save() {
+        flush()
+        if (noteDocument.conflict || !noteDocument.modified || noteDocument.busy)
+            return false
+        notice = ""
+        autoSaveTimer.stop()
+        autoSavePending = false
+        return noteDocument.save()
+    }
+
+    function renameNote() {
+        if (fileNameField.text === noteDocument.fileName)
+            return
+        if (noteDocument.rename(fileNameField.text)) {
+            notice = qsTr("Renamed")
         } else {
-            notePage.status = markdownDocument.errorString
-            text = markdownDocument.fileName
+            fileNameField.text = noteDocument.fileName
         }
     }
 
-    function noteFolder() {
-        var path = markdownDocument.filePath
-        var root = vault.vaultPath + "/"
-
-        if (path.indexOf(root) === 0)
-            path = path.substring(root.length)
-
-        var lastSlash = path.lastIndexOf("/")
-        return lastSlash < 0 ? "Vault root" : path.substring(0, lastSlash)
+    function reloadIfReady() {
+        if (reloadRequested && status === PageStatus.Active && !noteDocument.busy) {
+            reloadRequested = false
+            noteDocument.load()
+        }
     }
 
-    function getNoteNameContent() {
-        var pending = markdownDocument && markdownDocument.modified ? " (pending changes)" : ""
-        var status = notePage.status.length ? " - " + notePage.status : ""
-
-        return "Note filename" + pending + status
+    function statusText() {
+        if (noteDocument.loading)
+            return qsTr("Loading")
+        if (noteDocument.saving)
+            return qsTr("Saving")
+        if (notice)
+            return notice
+        if (noteDocument.conflict)
+            return noteDocument.fileAvailable ? qsTr("File changed externally") : qsTr("File is unavailable")
+        if (noteDocument.modified)
+            return qsTr("Unsaved changes")
+        return noteDocument.ready ? qsTr("Saved") : ""
     }
+
+    onStatusChanged: {
+        if (status !== PageStatus.Active)
+            return
+
+        appWindow.currentNote = noteDocument.relativePath || notePath
+        reloadIfReady()
+    }
+
+    Component.onCompleted: noteDocument.open(noteVault, notePath)
 
     MarkdownDocument {
-        id: markdownDocument
-        filePath: notePage.notePath
+        id: noteDocument
+
+        onPathChanged: {
+            fileNameField.text = fileName
+            if (notePage.status === PageStatus.Active)
+                appWindow.currentNote = relativePath
+        }
+        onEditorContentsChanged: {
+            if (noteDocument.ready && !noteDocument.loading) {
+                notePage.notice = ""
+                if (appWindow.autoSave && !noteDocument.conflict) {
+                    notePage.autoSavePending = true
+                    autoSaveTimer.restart()
+                }
+            }
+        }
+        onStateChanged: {
+            notePage.reloadIfReady()
+            if (notePage.autoSavePending && !noteDocument.busy && !autoSaveTimer.running
+                    && !noteDocument.conflict)
+                autoSaveTimer.restart()
+        }
+        onLoadingFinished: {
+            if (success) {
+                notePage.notice = ""
+                notePage.editorPosition = 0
+            }
+        }
+        onErrorOccurred: notePage.notice = message
+    }
+
+    Timer {
+        id: autoSaveTimer
+        interval: appWindow.saveDelay
+        onTriggered: {
+            if (!appWindow.autoSave || !noteDocument.modified || noteDocument.conflict) {
+                notePage.autoSavePending = false
+            } else if (!noteDocument.busy) {
+                notePage.notice = ""
+                notePage.autoSavePending = false
+                noteDocument.save()
+            }
+        }
     }
 
     SilicaFlickable {
@@ -49,125 +134,143 @@ Page {
         contentHeight: height
 
         PullDownMenu {
-            busy: markdownDocument && (markdownDocument.loading || markdownDocument.saving)
+            busy: noteDocument.loading || noteDocument.saving
 
             MenuItem {
-                text: isPreviewEnabled ? "Use source editor" : "Use preview editor"
-                onClicked: notePage.isPreviewEnabled = !notePage.isPreviewEnabled
+                text: notePage.usePreview ? qsTr("Use source editor") : qsTr("Use preview editor")
+                enabled: noteDocument.ready && !noteDocument.loading
+                onClicked: notePage.switchEditor()
             }
-
             MenuItem {
-                text: "Save"
-                enabled: markdownDocument && markdownDocument.modified && !markdownDocument.busy
-                onClicked: markdownDocument.save()
+                text: qsTr("Save")
+                enabled: noteDocument.modified && !noteDocument.busy && !noteDocument.conflict
+                onClicked: notePage.save()
             }
-
-            MenuLabel {
-                visible: markdownDocument
-                text: (markdownDocument.saved ? "Saved · " : "")
-                      + notePage.noteFolder()
+            MenuItem {
+                text: qsTr("Save draft as a copy")
+                visible: noteDocument.conflict && noteDocument.modified
+                enabled: !noteDocument.busy
+                onClicked: {
+                    notePage.flush()
+                    var path = noteDocument.saveCopy()
+                    if (path)
+                        notePage.notice = qsTr("Draft saved as %1").arg(path)
+                }
+            }
+            MenuItem {
+                text: qsTr("Load file from disk")
+                visible: (noteDocument.conflict && noteDocument.fileAvailable) || !noteDocument.ready
+                enabled: !noteDocument.busy
+                onClicked: {
+                    notePage.flush()
+                    if (noteDocument.modified)
+                        pageStack.push(reloadDialog)
+                    else
+                        noteDocument.load()
+                }
             }
         }
 
-        Column {
-            id: column
-            width: parent.width
-            height: parent.height
+        PageHeader {
+            id: header
 
-            PageHeader {
-                id: header
+            MouseArea {
+                anchors.fill: parent
+                enabled: notePage.usePreview && !!surface.item && surface.item.editing
+                onClicked: surface.item.finishEditing()
+            }
 
-                TextField {
-                    id: fileNameField
-                    width: parent.width
-
-                    text: markdownDocument.fileName
-                    label: getNoteNameContent()
-
-                    placeholderText: "Untitled"
-                    
-                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
-                    EnterKey.onClicked: notePage.titleEdited(text)
-                    onActiveFocusChanged: {
-                        if (activeFocus && previewEditor && previewEditor.editingRegion)
-                            previewEditor.finishEditing()
-                        if (!activeFocus)
-                            notePage.titleEdited(text)
-                    }
+            TextField {
+                id: fileNameField
+                width: parent.width
+                enabled: noteDocument.ready && !noteDocument.conflict
+                label: {
+                    var state = notePage.statusText()
+                    return state.length ? qsTr("Note filename · %1").arg(state) : qsTr("Note filename")
                 }
+                placeholderText: qsTr("Untitled")
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: notePage.renameNote()
+                onActiveFocusChanged: {
+                    if (activeFocus && notePage.usePreview && surface.item)
+                        surface.item.finishEditing()
+                    else if (!activeFocus && enabled)
+                        notePage.renameNote()
+                }
+            }
+        }
+
+        Loader {
+            id: surface
+            anchors.top: header.bottom
+            anchors.bottom: parent.bottom
+            width: parent.width
+            active: noteDocument.ready && !noteDocument.loading
+            sourceComponent: notePage.usePreview ? previewComponent : wholeNoteComponent
+            onLoaded: item.start()
+        }
+    }
+
+    Component {
+        id: previewComponent
+
+        PreviewEditor {
+            document: noteDocument
+            initialSourcePosition: notePage.editorPosition
+            showToolbar: appWindow.showEditingToolbar
+            pageActive: notePage.status === PageStatus.Active
+            finishOnKeyboardHide: notePage.finishOnKeyboardHide
+            onSourceEditorRequested: notePage.switchEditor()
+        }
+    }
+
+    Component {
+        id: wholeNoteComponent
+
+        SilicaFlickable {
+            readonly property bool composing: sourceInput.inputMethodComposing
+
+            contentHeight: Math.max(height, sourceInput.height)
+            clip: true
+
+            function start() {
+                sourceInput.startEditing(0, noteDocument.editorContents.length,
+                                         noteDocument.editorPosition(notePage.editorPosition))
+                if (notePage.focusSourceOnOpen) {
+                    notePage.focusSourceOnOpen = false
+                    sourceInput.forceActiveFocus()
+                }
+            }
+
+            function flush() {
+                sourceInput.flush()
+            }
+
+            function sourcePosition() {
+                return sourceInput.sourcePosition()
             }
 
             SourceEditor {
-                id: sourceEditor
-
-                visible: !isPreviewEnabled
-                text: markdownDocument.editorContents
-
+                id: sourceInput
                 width: parent.width
-                height: parent.height - header.height
-
-                enabled: markdownDocument && !markdownDocument.loading
-
-                onTextEdited: {
-                    markdownDocument.editorContents = text
-                }
+                document: noteDocument
             }
 
-            PreviewEditor {
-                id: previewEditor
+            VerticalScrollDecorator {}
+        }
+    }
 
-                visible: isPreviewEnabled
-                showToolbar: appWindow.showEditingToolbar
-                text: isPreviewEnabled ? markdownDocument.editorContents : ""
+    Component {
+        id: reloadDialog
 
-                width: parent.width
-                height: parent.height - header.height
+        Dialog {
+            onAccepted: notePage.reloadRequested = true
 
-                onTextEdited: {
-                    markdownDocument.editorContents = text
-                }
+            DialogHeader {
+                title: qsTr("Discard draft and load file?")
+                acceptText: qsTr("Load file")
+                cancelText: qsTr("Keep draft")
             }
-        }
-
-        VerticalScrollDecorator {}
-    }
-
-    BusyIndicator {
-        anchors.centerIn: parent
-        running: markdownDocument && markdownDocument.loading
-        size: BusyIndicatorSize.Large
-    }
-
-    Connections {
-        target: markdownDocument
-
-        onFileNameChanged: {
-            fileNameField.text = markdownDocument.fileName
-        }
-
-        onSavingFinished: {
-            notePage.status = success ? "Document saved" : "Could not save document"
-        }
-
-        onLoadingFinished: {
-            if (success)
-                fileNameField.text = markdownDocument.fileName
-            else
-                notePage.status = "Could not load document"
-        }
-
-        onExternalFileChanged: {
-            //TODO: Handle more intrusively - the user needs to make a choice
-            notePage.status = "File changed externally"
-        }
-
-        onFileDeleted: {
-            //TODO: Handle more intrusively - the user needs to make a choice
-            notePage.status = "File was deleted"
-        }
-
-        onErrorOccurred: {
-            notePage.status = message;
         }
     }
 }

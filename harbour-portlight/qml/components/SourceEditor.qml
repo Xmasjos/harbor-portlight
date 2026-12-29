@@ -1,27 +1,45 @@
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
+TextArea {
+    id: input
 
-Item {
-    id: sourceEditor
+    property var document
+    property int sourceStart: 0
+    property int sourceLength: 0
+    property bool initialized: false
+    readonly property string committedText: editor.text
 
-    property alias text: editor.text
-    property string label: "Markdown"
+    placeholderText: qsTr("Write your Markdown here")
+    inputMethodHints: Qt.ImhNoAutoUppercase
 
-    signal textEdited(string text)
-
-    TextArea {
-        id: editor
-        width: parent.width
-        height: parent.height
-        
-        placeholderText: "Write your Markdown here..."
-        label: sourceEditor.label
-        enabled: parent.enabled
-
-        onTextChanged: {
-            if (activeFocus)
-                sourceEditor.textEdited(text)
-        }
+    function startEditing(start, length, cursorAt) {
+        initialized = false
+        sourceStart = start
+        sourceLength = length
+        editor.text = document.editorText(start, length)
+        cursorPosition = Math.min(Math.max(0, cursorAt), committedText.length)
+        document.observeEditor(editor.textDocument)
+        initialized = true
     }
+
+    function syncText() {
+        if (!initialized)
+            return
+        var length = document.applyEditorText(sourceStart, sourceLength, committedText)
+        if (length >= 0)
+            sourceLength = length
+    }
+
+    function flush() {
+        if (activeFocus)
+            Qt.inputMethod.commit()
+        syncText()
+    }
+
+    function sourcePosition() {
+        return document.sourcePosition(sourceStart, sourceLength, cursorPosition)
+    }
+
+    onCommittedTextChanged: syncText()
 }

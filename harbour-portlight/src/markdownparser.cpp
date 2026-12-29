@@ -2,9 +2,11 @@
 
 #include <md4c.h>
 #include <QByteArray>
+#include <QFutureWatcher>
 #include <QSet>
 #include <QString>
 #include <QVector>
+#include <QtConcurrent/QtConcurrentRun>
 
 namespace {
 
@@ -41,6 +43,7 @@ QString spanName(MD_SPANTYPE type)
     case MD_SPAN_A: return QStringLiteral("link");
     case MD_SPAN_IMG: return QStringLiteral("image");
     case MD_SPAN_CODE: return QStringLiteral("inlineCode");
+    case MD_SPAN_DEL: return QStringLiteral("strikethrough");
     default: return QStringLiteral("span");
     }
 }
@@ -61,6 +64,13 @@ int enterBlock(MD_BLOCKTYPE type, void *detail, void *userdata)
         node.attributes.insert(QStringLiteral("level"), int(static_cast<MD_BLOCK_H_DETAIL *>(detail)->level));
     else if (type == MD_BLOCK_OL)
         node.attributes.insert(QStringLiteral("start"), int(static_cast<MD_BLOCK_OL_DETAIL *>(detail)->start));
+    else if (type == MD_BLOCK_LI) {
+        const MD_BLOCK_LI_DETAIL *item = static_cast<MD_BLOCK_LI_DETAIL *>(detail);
+        if (item->is_task) {
+            node.attributes.insert(QStringLiteral("task"), true);
+            node.attributes.insert(QStringLiteral("checked"), item->task_mark == 'x' || item->task_mark == 'X');
+        }
+    }
     else if (type == MD_BLOCK_CODE)
         node.attributes.insert(QStringLiteral("language"), attributeText(static_cast<MD_BLOCK_CODE_DETAIL *>(detail)->lang));
     state->stack.append(node);
@@ -131,6 +141,7 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
 int parseMarkdown(const QString &source, Node &root)
 {
     MD_PARSER parser = {};
+    parser.flags = MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS;
     parser.enter_block = enterBlock;
     parser.leave_block = leaveBlock;
     parser.enter_span = enterSpan;
@@ -271,6 +282,12 @@ QVector<RegionData> sourceRegions(const QString &source, const Node &root)
 
 } // namespace
 
+struct MarkdownParser::ParseResult
+{
+    QVector<RegionData> regions;
+    QString error;
+};
+
 MarkdownParser::MarkdownParser(QObject *parent)
     : QObject(parent), m_root(new MarkdownAst(this))
 {
@@ -285,29 +302,69 @@ void MarkdownParser::setSource(const QString &source)
     if (source == m_source)
         return;
 
-    const QString previous = m_source;
     m_source = source;
-    rebuild(previous);
+    reparse();
     emit sourceChanged();
 }
 
 void MarkdownParser::reparse()
 {
-    rebuild(m_source);
+    ++m_revision;
+    if (!m_parsing)
+        rebuild();
 }
 
-void MarkdownParser::rebuild(const QString &previousSource)
+void MarkdownParser::rebuild()
 {
-    const QString previousError = m_errorString;
-    m_errorString.clear();
-    Node root;
-    const int result = parseMarkdown(m_source, root);
-    QVector<RegionData> data;
-    if (result != 0) {
-        m_errorString = QStringLiteral("Markdown parsing failed (%1)").arg(result);
-    } else {
-        data = sourceRegions(m_source, root);
+    const QString source = m_source;
+    const auto parse = [source]() {
+        ParseResult output;
+        Node root;
+        const int result = parseMarkdown(source, root);
+        if (result == 0)
+            output.regions = sourceRegions(source, root);
+        else
+            output.error = QStringLiteral("Markdown parsing failed (%1)").arg(result);
+        return output;
+    };
+
+    if (!m_asynchronous) {
+        applyResult(source, parse());
+        emit parseFinished();
+        return;
     }
+
+    const unsigned int revision = m_revision;
+    auto *watcher = new QFutureWatcher<ParseResult>(this);
+    connect(watcher, &QFutureWatcher<ParseResult>::finished, this, [this, watcher, source, revision]() {
+        if (revision == m_revision)
+            applyResult(source, watcher->result());
+        watcher->deleteLater();
+
+        if (revision != m_revision) {
+            rebuild();
+            return;
+        }
+
+        m_parsing = false;
+        emit parsingChanged();
+        emit parseFinished();
+    });
+
+    if (!m_parsing) {
+        m_parsing = true;
+        emit parsingChanged();
+    }
+    watcher->setFuture(QtConcurrent::run(parse));
+}
+
+void MarkdownParser::applyResult(const QString &source, const ParseResult &result)
+{
+    const QString previousSource = m_parsedSource;
+    m_parsedSource = source;
+    const QString previousError = m_errorString;
+    m_errorString = result.error;
+    const QVector<RegionData> &data = result.regions;
 
     const QList<MarkdownRegion *> old = m_root->m_regions;
     QList<MarkdownRegion *> updated;
@@ -321,7 +378,7 @@ void MarkdownParser::rebuild(const QString &previousSource)
         const RegionData &next = data.at(newIndex);
         return region->m_length == next.length
             && previousSource.mid(region->m_start, region->m_length)
-                == m_source.mid(next.start, next.length);
+                == source.mid(next.start, next.length);
     };
     int prefix = 0;
     while (prefix < old.size() && prefix < data.size() && sameSource(prefix, prefix))

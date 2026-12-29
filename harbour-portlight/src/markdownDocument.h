@@ -1,116 +1,89 @@
 #pragma once
 
-#include "markdownFileWorker.h"
-
-#include <QObject>
 #include <QFileSystemWatcher>
+#include <QObject>
 #include <QThread>
+#include <QVariantMap>
+
+class MarkdownFileWorker;
 
 class MarkdownDocument : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString filePath READ getFilePath WRITE setFilePath NOTIFY fileNameChanged)
-    Q_PROPERTY(QString fileName READ getFileName NOTIFY fileNameChanged)
-    Q_PROPERTY(bool busy READ isBusy NOTIFY busyChanged)
-    Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
-    Q_PROPERTY(bool saving READ isSaving NOTIFY savingChanged)
-    Q_PROPERTY(bool modified READ isModified NOTIFY modifiedChanged)
-    Q_PROPERTY(QString editorContents READ getEditorContents WRITE setEditorContents NOTIFY editorContentsChanged)
-    Q_PROPERTY(QString fileContents READ getFileContents)
+    Q_PROPERTY(QString relativePath READ relativePath NOTIFY pathChanged)
+    Q_PROPERTY(QString fileName READ fileName NOTIFY pathChanged)
+    Q_PROPERTY(QString editorContents READ editorContents NOTIFY editorContentsChanged)
+    Q_PROPERTY(bool ready READ isReady NOTIFY stateChanged)
+    Q_PROPERTY(bool busy READ isBusy NOTIFY stateChanged)
+    Q_PROPERTY(bool loading READ isLoading NOTIFY stateChanged)
+    Q_PROPERTY(bool saving READ isSaving NOTIFY stateChanged)
+    Q_PROPERTY(bool modified READ isModified NOTIFY stateChanged)
+    Q_PROPERTY(bool conflict READ hasConflict NOTIFY stateChanged)
+    Q_PROPERTY(bool fileAvailable READ isFileAvailable NOTIFY stateChanged)
 
 public:
     explicit MarkdownDocument(QObject *parent = nullptr);
-
     ~MarkdownDocument();
 
-    QString getFilePath() const;
-    QString getFileName() const;
-    QString getFileContents() const;
-    QString getEditorContents() const;
-    QString errorString() const;
+    QString relativePath() const { return m_relativePath; }
+    QString fileName() const;
+    QString editorContents() const { return m_contents; }
+    bool isReady() const { return m_ready; }
+    bool isModified() const { return m_contents != m_baseline; }
+    bool hasConflict() const { return m_conflict; }
+    bool isFileAvailable() const { return m_available; }
+    bool isBusy() const { return m_operation != Idle; }
+    bool isLoading() const { return m_operation == Loading; }
+    bool isSaving() const { return m_operation == Saving; }
 
-    void setFilePath(const QString &filePath);
-    void setEditorContents(const QString &contents);
-
-    bool isModified() const;
-    bool isBusy() const;
-
-    // Asynchronous operations.
-    Q_INVOKABLE bool save();
+    Q_INVOKABLE void open(const QString &vaultPath, const QString &relativePath);
     Q_INVOKABLE bool load();
-    Q_INVOKABLE bool reload();
-    Q_INVOKABLE bool rename(const QString &newFileName);
-
-    bool isLoading() const;
-    bool isSaving() const;
+    Q_INVOKABLE bool save();
+    Q_INVOKABLE bool rename(const QString &title);
+    Q_INVOKABLE QString saveCopy();
+    Q_INVOKABLE QString editorText(int start, int length) const;
+    Q_INVOKABLE int editorPosition(int sourcePosition) const;
+    Q_INVOKABLE int sourcePosition(int start, int length, int editorPosition) const;
+    Q_INVOKABLE void observeEditor(QObject *quickDocument);
+    Q_INVOKABLE int applyEditorText(int start, int length, const QString &text);
+    Q_INVOKABLE bool replaceSelection(QObject *quickDocument, int start, int end,
+                                      const QString &text);
 
 signals:
+    void pathChanged();
     void editorContentsChanged();
-    void modifiedChanged(bool modified);
-    void fileNameChanged();
-
-    void busyChanged();
-    void loadingStarted();
-    void loadingChanged();
+    void stateChanged();
     void loadingFinished(bool success);
-
-    void savingStarted();
-    void savingChanged();
     void savingFinished(bool success);
-
-    void externalFileChanged();
-    void fileDeleted();
-
     void errorOccurred(const QString &message);
 
-private slots:
-    void startInitialLoad();
-
-    void onLoadFinished(bool success,
-                        const QString &contents,
-                        const QString &error);
-
-    void onSaveFinished(bool success,
-                        const QString &error);
-
-    void onExternalCheckFinished(bool exists,
-                                 bool changed,
-                                 const QString &error);
-
-    void onFileChanged(const QString &path);
-    void onDirectoryChanged(const QString &path);
-
 private:
-    enum Operation {
-        NoOperation,
-        Loading,
-        Saving,
-        Renaming,
-        CheckingExternalChanges
-    };
-
-    void initializeWorker();
-    void updateWatcher();
-    void checkExternalChanges();
-    void processPendingExternalCheck();
+    enum Operation { Idle, Loading, Saving, Checking };
 
     void setOperation(Operation operation);
-    void setError(const QString &message);
+    void onLoadFinished(const QVariantMap &result);
+    void onSaveFinished(const QVariantMap &result);
+    void onCheckFinished(bool available, bool changed);
+    void checkFile();
+    void updateWatcher();
+    void finishOperation();
 
-    QString m_filePath;
-
-    QString m_fileContents;
-    QString m_editorContents;
-    QString m_editorContentsAtLoad;
-    QString m_editorContentsAtSave;
-
-    QString m_errorString;
+    QString m_vaultPath;
+    QString m_relativePath;
+    QString m_contents;
+    QString m_baseline;
+    QString m_savingContents;
+    QMetaObject::Connection m_editorChange;
+    int m_editPosition = -1;
+    int m_removed = 0;
+    int m_added = 0;
 
     QFileSystemWatcher m_watcher;
-
     QThread m_workerThread;
-    MarkdownFileWorker *m_worker;
-
-    Operation m_operation;
-    bool m_pendingExternalCheck;
+    MarkdownFileWorker *m_worker = nullptr;
+    Operation m_operation = Idle;
+    bool m_ready = false;
+    bool m_conflict = false;
+    bool m_available = false;
+    bool m_pendingCheck = false;
 };
