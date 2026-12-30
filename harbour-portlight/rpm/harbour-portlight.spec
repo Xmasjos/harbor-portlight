@@ -28,7 +28,7 @@ Don't know yet
 
 %build
 
-%qmake5 
+%qmake5 harbour-portlight.pro
 
 %make_build
 

@@ -37,6 +37,8 @@ int main(int argc, char *argv[])
     VaultBackend vault;
 
     view->rootContext()->setContextProperty(QStringLiteral("vault"), &vault);
+    const QString settingsPath = QStringLiteral("/apps/") + QStringLiteral(PORTLIGHT_APPLICATION_ID);
+    view->rootContext()->setContextProperty(QStringLiteral("portlightSettingsPath"), settingsPath);
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-portlight.qml")));
     view->show();
     qCDebug(lcApplication) << "Application started";

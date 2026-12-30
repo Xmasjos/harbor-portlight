@@ -47,7 +47,7 @@ ApplicationWindow {
 
     ConfigurationGroup {
         id: persistedSettings
-        path: "/apps/harbour-portlight"
+        path: portlightSettingsPath
         synchronous: true
 
         property string vaultPath: ""

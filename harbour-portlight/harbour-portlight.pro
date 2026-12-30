@@ -12,6 +12,9 @@
 # The name of your application
 TARGET = harbour-portlight
 
+isEmpty(PORTLIGHT_APPLICATION_ID): PORTLIGHT_APPLICATION_ID = $$TARGET
+DEFINES += PORTLIGHT_APPLICATION_ID=\\\"$$PORTLIGHT_APPLICATION_ID\\\"
+
 CONFIG += sailfishapp
 
 INCLUDEPATH += ../md4c/src
