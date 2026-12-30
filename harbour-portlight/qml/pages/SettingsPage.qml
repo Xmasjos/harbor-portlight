@@ -152,57 +152,6 @@ Page {
                 opacity: saveDelaySlider.opacity
             }
 
-            SectionHeader { text: "Theme colors" }
-            Grid {
-                id: themeColors
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                columns: 3
-                spacing: Theme.paddingMedium
-
-                Repeater {
-                    model: [
-                        { name: "Primary", value: Theme.primaryColor },
-                        { name: "Dark primary", value: Theme.darkPrimaryColor },
-                        { name: "Light primary", value: Theme.lightPrimaryColor },
-                        { name: "Secondary", value: Theme.secondaryColor },
-                        { name: "Dark secondary", value: Theme.darkSecondaryColor },
-                        { name: "Light secondary", value: Theme.lightSecondaryColor },
-                        { name: "Highlight", value: Theme.highlightColor },
-                        { name: "Secondary highlight", value: Theme.secondaryHighlightColor },
-                        { name: "Highlight dimmer", value: Theme.highlightDimmerColor },
-                        { name: "Highlight background", value: Theme.highlightBackgroundColor },
-                        { name: "Background glow", value: Theme.backgroundGlowColor },
-                        { name: "Error", value: Theme.errorColor },
-                        { name: "Overlay background", value: Theme.overlayBackgroundColor }
-                    ]
-                    Column {
-                        width: (themeColors.width - 2 * themeColors.spacing) / 3
-                        spacing: Theme.paddingSmall
-                        Rectangle {
-                            width: Theme.itemSizeSmall
-                            height: width
-                            color: modelData.value
-                            border.color: Theme.secondaryColor
-                        }
-                        Label {
-                            width: parent.width
-                            text: modelData.name
-                            wrapMode: Text.Wrap
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.primaryColor
-                        }
-                        Label {
-                            text: String(modelData.value)
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
-                        }
-                    }
-                }
-            }
-            TextField {
-                label: "test"
-            }
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
