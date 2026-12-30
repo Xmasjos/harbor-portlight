@@ -1,13 +1,15 @@
 # Validation and Debugging
 
-## Before building
+By default, use targeted checks without running a build; follow the repository's `AGENTS.md`.
+
+## Non-build validation
 
 - Check QML imports and module versions.
 - Check that used properties, signals and methods exist in the target SDK.
 - Check C++ APIs against Qt 5.6.3.
 - Check resource paths and QML file references.
 
-## Build validation
+## Build validation (only when explicitly requested)
 
 - Build using the Sailfish SDK.
 - Resolve compiler, linker and packaging errors.

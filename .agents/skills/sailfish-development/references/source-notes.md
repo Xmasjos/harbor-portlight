@@ -1,7 +1,6 @@
 # Sources, provenance and further reading
 
-This skillset is a partial extraction from other skills and documentation references.
-Part is built independently, part is from the sources below. No upstream skills are bundled.
+This skillset is primarily adapted from [ilpianista/sailfishos-skills](https://github.com/ilpianista/sailfishos-skills) by Andrea Scarpino, with Portlight-specific changes and additional guidance informed by the references below. The upstream MIT license and copyright notice are preserved in [LICENSE](../../LICENSE).
 
 ## Primary official references
 
@@ -37,10 +36,9 @@ https://github.com/ilpianista/sailfishos-skills
 
 - Repository describes Agent Skills-compatible SailfishOS development skills
   for tools including Codex and Claude Code.
-- Repository identifies its license as MIT.
-- Used as a reference for a portable, agent-neutral skill format and the broad
-  application-development scope.
-- No upstream skill text is copied into this package.
+- Primary source of adapted SailfishOS skills, including their application-development guidance and portable, agent-neutral format.
+- Copyright (c) 2026 Andrea Scarpino; MIT license. See the [upstream license](https://github.com/ilpianista/sailfishos-skills/blob/master/LICENSE).
+- Adapted and supplemented for Portlight. The exact upstream revision used for the initial adaptation was not recorded.
 
 ### ozzi-/sailfish-os-emulator-skill
 
