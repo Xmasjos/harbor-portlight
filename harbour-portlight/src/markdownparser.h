@@ -21,7 +21,8 @@ public:
     QString errorString() const;
     bool isParsing() const { return m_parsing; }
     Q_INVOKABLE void reparse();
-    Q_INVOKABLE int sourcePositionForPreview(int start, int length, const QString &beforeTap) const;
+    Q_INVOKABLE int sourcePositionForPreview(int start, int length, const QString &beforeTap,
+                                             bool preformatted = false) const;
 
 signals:
     void sourceChanged();
@@ -39,6 +40,7 @@ private:
     MarkdownAst *m_root;
     QString m_errorString;
     QVector<int> m_previewOffsets;
+    QVector<int> m_codeOffsets;
     int m_nextId = 1;
     unsigned int m_revision = 0;
     bool m_asynchronous = false;

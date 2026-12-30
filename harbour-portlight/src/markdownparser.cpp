@@ -29,6 +29,7 @@ struct ParseState
     int byteOffset = 0;
     int sourceOffset = 0;
     QVector<int> *previewOffsets = nullptr;
+    QVector<int> *codeOffsets = nullptr;
 
     int utf16Offset(int offset)
     {
@@ -42,7 +43,7 @@ struct ParseState
         return sourceOffset;
     }
 
-    void recordPreviewText(const char *text, int size, const QString &decoded)
+    void recordPreviewText(const char *text, int size, const QString &decoded, bool code)
     {
         if (!previewOffsets)
             return;
@@ -51,14 +52,22 @@ struct ParseState
         const quintptr address = reinterpret_cast<quintptr>(text);
         const quintptr input = reinterpret_cast<quintptr>(utf8.constData());
         if (size > utf8.size() || address < input
-                || address - input > quintptr(utf8.size() - size))
+                || address - input > quintptr(utf8.size() - size)) {
+            // Verbatim blocks contain synthetic newlines and sometimes indentation.
+            if (code && codeOffsets) {
+                for (int i = 0; i < decoded.size(); ++i)
+                    codeOffsets->append(sourceOffset);
+            }
             return;
+        }
 
         const int offset = int(address - input);
         const int start = utf16Offset(offset);
         for (int i = 0; i < decoded.size(); ++i) {
             if (countsForPreview(decoded.at(i)))
                 previewOffsets->append(start + i);
+            if (code && codeOffsets)
+                codeOffsets->append(start + i);
         }
         byteOffset = offset + size;
         sourceOffset = start + decoded.size();
@@ -176,7 +185,8 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
         node.text = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
                                              : QString::fromUtf8(text, int(size));
         if (type != MD_TEXT_NULLCHAR)
-            state->recordPreviewText(text, int(size), node.text);
+            state->recordPreviewText(text, int(size), node.text,
+                                     type == MD_TEXT_CODE && state->stack.last().type == QLatin1String("codeBlock"));
     }
     QVector<Node> &children = state->stack.last().children;
     if (node.type == QStringLiteral("text") && !children.isEmpty()
@@ -189,7 +199,7 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
 }
 
 int parseMarkdown(const QString &source, Node &root, int sourceStart = 0,
-                  QVector<int> *previewOffsets = nullptr)
+                  QVector<int> *previewOffsets = nullptr, QVector<int> *codeOffsets = nullptr)
 {
     MD_PARSER parser = {};
     parser.flags = MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS;
@@ -200,6 +210,7 @@ int parseMarkdown(const QString &source, Node &root, int sourceStart = 0,
     parser.text = textCallback;
     ParseState state;
     state.previewOffsets = previewOffsets;
+    state.codeOffsets = codeOffsets;
     // Keep a file's BOM in source ranges, but treat it as metadata in Markdown.
     const int bomLength = sourceStart == 0 && source.startsWith(QChar(QChar::ByteOrderMark)) ? 1 : 0;
     state.utf8 = source.mid(bomLength).toUtf8();
@@ -341,6 +352,7 @@ struct MarkdownParser::ParseResult
 {
     QVector<RegionData> regions;
     QVector<int> previewOffsets;
+    QVector<int> codeOffsets;
     QString error;
 };
 
@@ -353,8 +365,17 @@ QString MarkdownParser::source() const { return m_source; }
 MarkdownAst *MarkdownParser::root() const { return m_root; }
 QString MarkdownParser::errorString() const { return m_errorString; }
 
-int MarkdownParser::sourcePositionForPreview(int start, int length, const QString &beforeTap) const
+int MarkdownParser::sourcePositionForPreview(int start, int length, const QString &beforeTap,
+                                             bool preformatted) const
 {
+    if (preformatted) {
+        const auto firstCode = std::lower_bound(m_codeOffsets.cbegin(), m_codeOffsets.cend(), start);
+        const auto endCode = std::lower_bound(firstCode, m_codeOffsets.cend(), start + length);
+        if (firstCode != endCode) {
+            const auto next = firstCode + qMin(beforeTap.size(), int(endCode - firstCode));
+            return next != endCode ? *next : *(endCode - 1) + 1;
+        }
+    }
     const auto first = std::lower_bound(m_previewOffsets.cbegin(), m_previewOffsets.cend(), start);
     const auto end = std::lower_bound(first, m_previewOffsets.cend(), start + length);
     if (first == end)
@@ -393,7 +414,7 @@ void MarkdownParser::rebuild()
     const auto parse = [source]() {
         ParseResult output;
         Node root;
-        const int result = parseMarkdown(source, root, 0, &output.previewOffsets);
+        const int result = parseMarkdown(source, root, 0, &output.previewOffsets, &output.codeOffsets);
         if (result == 0)
             output.regions = sourceRegions(source, root);
         else
@@ -436,6 +457,7 @@ void MarkdownParser::applyResult(const QString &source, const ParseResult &resul
     const QString previousSource = m_parsedSource;
     m_parsedSource = source;
     m_previewOffsets = result.previewOffsets;
+    m_codeOffsets = result.codeOffsets;
     const QString previousError = m_errorString;
     m_errorString = result.error;
     const QVector<RegionData> &data = result.regions;

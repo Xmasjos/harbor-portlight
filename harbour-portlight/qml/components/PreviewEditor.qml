@@ -433,8 +433,10 @@ Item {
                             preview.toggleTask(row.region, Number(task[1]))
                         } else if (!parser.parsing) {
                             var position = rendered.positionAt(mouse.x, mouse.y)
+                            var children = row.region.children
+                            var preformatted = children.length === 1 && children[0].type === "codeBlock"
                             var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
-                                    row.region.sourceLength, rendered.getText(0, position))
+                                    row.region.sourceLength, rendered.getText(0, position), preformatted)
                             preview.selectRegion(row.region, anchor)
                         }
                     }
