@@ -54,6 +54,14 @@ From the repository root, initialize the pinned md4c submodule before opening `h
 git submodule update --init --recursive
 ```
 
+### Installing Portlight Dev alongside Portlight
+
+Open `harbour-portlight/harbour-portlight-dev.pro` as a separate project in Sailfish IDE and configure the kit for the phone. Under **Projects → Build → Sailfish SDK Settings**, expand **Details** and select `harbour-portlight/rpm/dev/harbour-portlight-dev.spec` as the RPM spec file. Set this for each build configuration you use, such as Debug and Profile. Select **Deploy as RPM Package** in the run settings and use the development project as the startup project.
+
+The regular project uses `harbour-portlight.pro` and `rpm/harbour-portlight.spec`. Each project builds one app package and has its own build directory.
+
+The phone shows **Portlight Dev** as a separate launcher entry with its own settings. Select a test vault in Portlight Dev to keep test edits out of your daily vault.
+
 ## Logging
 
 The app uses Qt logging categories: `portlight.app`, `portlight.vault`, and `portlight.storage`. QML diagnostics use the Qt `console` API (`qml` category) and include the originating page in each message. By default, release builds log critical messages only; debug builds log info and more severe messages. Configure categories and message levels before launching the app with `QT_LOGGING_RULES` to override those defaults, for example:

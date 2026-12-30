@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-portlight-dev
+Exec=harbour-portlight-dev
+Name=Portlight Dev
+Name[de]=Portlight Dev
+
+[X-Sailjail]
+OrganizationName=org.myorg
+ApplicationName=harbour-portlight-dev
+Permissions=Documents;WebView

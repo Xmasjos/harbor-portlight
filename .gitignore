@@ -21,3 +21,4 @@ Thumbs.db
 *.swo
 
 .temp/*
+harbour-portlight/translations/harbour-portlight-dev.ts
