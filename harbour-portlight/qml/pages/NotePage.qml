@@ -14,10 +14,11 @@ Page {
     property string notice: ""
     property bool reloadRequested: false
     property bool autoSavePending: false
+    property bool renamePending: false
     property int editorPosition: 0
 
     allowedOrientations: Orientation.All
-    backNavigation: !noteDocument.modified && !noteDocument.saving
+    backNavigation: !noteDocument.modified && !noteDocument.saving && !renamePending
                     && !(surface.item && surface.item.composing)
 
     function flush() {
@@ -43,10 +44,21 @@ Page {
     }
 
     function renameNote() {
-        if (fileNameField.text === noteDocument.fileName)
+        renamePending = fileNameField.text !== noteDocument.fileName
+        renameIfReady(false)
+    }
+
+    function renameIfReady(deferred) {
+        if (noteDocument.conflict)
+            renamePending = false
+        if (!renamePending || !noteDocument.ready || noteDocument.busy
+                || (deferred && status !== PageStatus.Active))
             return
+
+        renamePending = false
         if (noteDocument.rename(fileNameField.text)) {
-            notice = qsTr("Renamed")
+            if (!deferred || !notice)
+                notice = qsTr("Renamed")
         } else {
             fileNameField.text = noteDocument.fileName
         }
@@ -64,6 +76,8 @@ Page {
             return qsTr("Loading")
         if (noteDocument.saving)
             return qsTr("Saving")
+        if (renamePending)
+            return qsTr("Rename pending")
         if (notice)
             return notice
         if (noteDocument.conflict)
@@ -79,6 +93,7 @@ Page {
 
         appWindow.currentNote = noteDocument.relativePath || notePath
         reloadIfReady()
+        renameIfReady(true)
     }
 
     Component.onCompleted: noteDocument.open(noteVault, notePath)
@@ -102,12 +117,14 @@ Page {
         }
         onStateChanged: {
             notePage.reloadIfReady()
+            notePage.renameIfReady(true)
             if (notePage.autoSavePending && !noteDocument.busy && !autoSaveTimer.running
                     && !noteDocument.conflict)
                 autoSaveTimer.restart()
         }
         onLoadingFinished: {
             if (success) {
+                fileNameField.text = noteDocument.fileName
                 notePage.notice = ""
                 notePage.editorPosition = 0
             }
@@ -183,12 +200,13 @@ Page {
             TextField {
                 id: fileNameField
                 width: parent.width
-                enabled: noteDocument.ready && !noteDocument.conflict
+                enabled: noteDocument.ready && !noteDocument.loading && !noteDocument.conflict
                 label: {
                     var state = notePage.statusText()
                     return state.length ? qsTr("Note filename · %1").arg(state) : qsTr("Note filename")
                 }
                 placeholderText: qsTr("Untitled")
+                onTextChanged: notePage.renamePending = false
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: notePage.renameNote()
                 onActiveFocusChanged: {

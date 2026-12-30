@@ -22,10 +22,13 @@ struct ParseState
 
     int taskOffset(int offset)
     {
-        // md4c visits task markers in source order. Decode each intervening
-        // slice once to convert its byte offsets to positions in the QString.
-        sourceOffset += QString::fromUtf8(utf8.constData() + byteOffset, offset - byteOffset).size();
-        byteOffset = offset;
+        // The input is valid UTF-8 from QString. Count one UTF-16 unit per
+        // leading byte, or two for a supplementary character.
+        for (; byteOffset < offset; ++byteOffset) {
+            const auto byte = static_cast<unsigned char>(utf8.at(byteOffset));
+            if ((byte & 0xc0) != 0x80)
+                sourceOffset += byte >= 0xf0 ? 2 : 1;
+        }
         return sourceOffset;
     }
 };
@@ -161,8 +164,10 @@ int parseMarkdown(const QString &source, Node &root, int sourceStart = 0)
     parser.leave_span = leaveSpan;
     parser.text = textCallback;
     ParseState state;
-    state.utf8 = source.toUtf8();
-    state.sourceOffset = sourceStart;
+    // Keep a file's BOM in source ranges, but treat it as metadata in Markdown.
+    const int bomLength = sourceStart == 0 && source.startsWith(QChar(QChar::ByteOrderMark)) ? 1 : 0;
+    state.utf8 = source.mid(bomLength).toUtf8();
+    state.sourceOffset = sourceStart + bomLength;
     const int result = md_parse(state.utf8.constData(), MD_SIZE(state.utf8.size()), &parser, &state);
     if (result == 0)
         root = state.root;

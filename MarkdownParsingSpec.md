@@ -52,7 +52,7 @@ Tapping a displayed region mounts a native text area for its raw Markdown. Commi
 
 When enabled in settings, the preview shows a keyboard-styled toolbar above the software keyboard during region editing. Bold, italic and strikethrough wrap the selection or insert paired markers. Link inserts Markdown link syntax and selects the label or URL placeholder.
 
-Heading and list keys apply their last chosen option on tap. Holding a key opens a bubble with H1–H6 or checkbox, bulleted and numbered lists. Drag to an option and release, or release the key and tap an option. Heading changes the current line. Lists operate on the selected lines or the current line. Commands edit the native text document and restore the cursor or selection without reparsing.
+Heading and list keys apply their last chosen option on tap. Holding a key opens a bubble with H1–H6 or checkbox, bulleted and numbered lists. While holding the key, slide to highlight an option, then release to apply it. Heading changes the current line. Lists operate on the selected lines or the current line. Commands edit the native text document and restore the cursor or selection without reparsing.
 
 ## File layout
 

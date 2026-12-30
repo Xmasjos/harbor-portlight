@@ -27,9 +27,9 @@ This is the initial milestone, not a promise that every Obsidian feature will be
 
 - **Obsidian Desktop:** It is built with Electron, but Obsidian is proprietary. Its app source and runtime are not available for a Sailfish port, and a generic WebView cannot host the official app. Community plugins therefore will not run automatically.
 - **SilverBullet and HedgeDoc:** Useful web-app references, but a local server or network service is not the target architecture for this phone app.
-- **A focused native Sailfish client:** The selected direction is a Sailfish Silica/QML shell with an embedded Gecko WebView for a bundled editor interface, plus a small native Qt/C++ layer for safe access to the chosen vault. The frontend should work offline.
+- **A focused native Sailfish client.** The app uses Sailfish Silica and QML for the interface and Qt/C++ for vault access. It works offline.
 
-The choice keeps the phone experience native while reusing the ordinary Markdown files that Obsidian and other editors can read. The WebView is an implementation component, not a way to run Obsidian itself.
+The app works directly with the Markdown files that Obsidian and other editors can read.
 
 ## Compatibility boundaries
 
@@ -42,13 +42,17 @@ The initial scope excludes Obsidian's proprietary app/runtime, automatic communi
 ## Technical direction
 
 1. **Silica / QML shell:** vault selection, native navigation, menus, settings, file picker, lifecycle, and back-button behavior.
-2. **Editing UI:** the optional bundled Gecko WebView in [NotePage.qml](harbour-portlight/qml/pages/NotePage.qml) hosts the CodeMirror 6 Markdown editor ([index.html](harbour-portlight/qml/editor/index.html)); it is not a Markdown preview or an Obsidian runtime. Edits are relayed with Sailfish WebView frame-script async messages ([API reference](https://github.com/sailfishos/sailfish-components-webview/blob/e307cc1683cb55242efadbd8859b93aef96e1f8f/doc/sailfish-webview-webviewadditional.qdoc)). Keep vault access, navigation, and app controls native, and Markdown as the source of truth; visual rendering/editing is deferred.
+2. **Editing UI.** The source editor opens the whole note as Markdown. The preview editor renders Markdown parsed by md4c and opens a region's source when tapped. Both editors share the same draft and save handling. [Preview editor specification](PreviewEditorSpec.md)
 3. **Native vault access:** narrow, validated operations list, search, read, and atomically write Markdown notes within the current vault. Do not expose unrestricted filesystem access to page JavaScript.
 4. **Reliable saves:** save atomically, preserve Unicode and note contents, and add external-change detection before considering the workflow complete.
 
-### Updating the bundled editor
+### Preparing a source checkout
 
-The CodeMirror source and pinned npm dependencies are in `portlight-codemirror-editor`. Run `npm ci` and then `npm run build` from that directory to regenerate `harbour-portlight/qml/editor/assets/codemirror.bundle.js`. The generated bundle is not tracked in Git; qmake fails with the required command if the bundle is missing.
+From the repository root, initialize the pinned md4c submodule before opening `harbour-portlight/harbour-portlight.pro` in the Sailfish SDK.
+
+```sh
+git submodule update --init --recursive
+```
 
 ## Logging
 
@@ -64,7 +68,7 @@ Rules can be narrowed to one category (for example, `portlight.storage.debug=tru
 
 ### 1. Prove the device stack
 
-On the target Xperia 10 II and SailfishOS release, verify the bundled text editor's Gecko compatibility, startup and memory cost, soft keyboard, cursor/selection, Silica pulley menu, page-stack back navigation, and exact Markdown saves. Defer visual Markdown rendering/editing until this baseline works.
+On the target Xperia 10 II and SailfishOS release, verify startup and memory cost, soft keyboard behavior, cursor and selection, the Silica pulley menu, page-stack back navigation, and exact Markdown saves in both editors.
 
 ### 2. Read and write a chosen vault
 
@@ -80,20 +84,18 @@ Use copies of representative vault notes to guide wiki-link resolution, frontmat
 
 ### 5. Polish, package, and consider LLM actions
 
-Improve mobile editing and performance, document supported SailfishOS versions and compatibility limits, and verify packaging and WebView dependencies. Consider LLM integration only after core editing is stable and the actual desktop/plugin workflow is understood. Any future integration should be provider-neutral and make connectivity, credentials, privacy, and which vault context is sent explicit.
+Improve mobile editing and performance, document supported SailfishOS versions and compatibility limits, and verify packaging. Consider LLM integration only after core editing is stable and the actual desktop/plugin workflow is understood. Any future integration should be provider-neutral and make connectivity, credentials, privacy, and which vault context is sent explicit.
 
 ## Risks to resolve early
 
-- The phone's Gecko may lack APIs required by a modern editor such as CodeMirror 6.
-- WebView-to-native calls need strict validation, asynchronous behavior, and vault path confinement.
 - Sync clients can change a note while it is open; saves must not silently destroy the other copy.
 - Obsidian syntax and plugin-generated content vary; testing on copied real notes is important, and unknown syntax should remain intact.
 - Long notes, large vault scans, soft keyboards, and app suspension can cause lag or data loss.
-- SailfishOS version, SDK/API level, WebView package, permissions, and distribution requirements need device-specific verification.
+- SailfishOS version, SDK/API level, permissions, and distribution requirements need device-specific verification.
 
 ## Current project status
 
-The app has been confirmed on-device to access `~/Documents/Obsidian/`, find 363 notes, save edits that sync back to the PC, and search note contents and paths. The current source uses a Silica page stack for folder-by-folder browsing while keeping search vault-wide. Note and folder creation plus note copy, template, move, and confirmed delete actions are implemented in source; verify them on the phone. Folder selection and external-change detection remain to be implemented.
+The app has been confirmed on-device to access `~/Documents/Obsidian/`, find 363 notes, save edits that sync back to the PC, and search note contents and paths. The current source uses a Silica page stack for folder-by-folder browsing while keeping search vault-wide. It includes note and folder creation, copy, move, and confirmed delete actions, along with vault selection and external-change detection.
 
 The language choice and Rust alternative are recorded in [the backend decision note](docs/backend-language-decision.md).
 

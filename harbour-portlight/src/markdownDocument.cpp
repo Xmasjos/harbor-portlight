@@ -45,6 +45,40 @@ QString lineEnding(const QString &source, int start)
     }
     return QStringLiteral("\n");
 }
+
+bool wrapsText(const QString &wrapped, const QString &text,
+               const QString &opening, const QString &closing)
+{
+    return wrapped.size() == opening.size() + text.size() + closing.size()
+            && wrapped.startsWith(opening) && wrapped.endsWith(closing)
+            && wrapped.midRef(opening.size(), text.size()) == text;
+}
+
+bool preserveFormattedText(const QString &original, const QString &raw, QString &replacement)
+{
+    struct Delimiters {
+        QString opening;
+        QString closing;
+    };
+    static const Delimiters formats[] = {
+        {QStringLiteral("*"), QStringLiteral("*")},
+        {QStringLiteral("**"), QStringLiteral("**")},
+        {QStringLiteral("~~"), QStringLiteral("~~")},
+        {QStringLiteral("["), QStringLiteral("](url)")}
+    };
+    for (const Delimiters &format : formats) {
+        if (wrapsText(replacement, original, format.opening, format.closing)) {
+            replacement = format.opening + raw + format.closing;
+            return true;
+        }
+        if (wrapsText(original, replacement, format.opening, format.closing)) {
+            replacement = raw.mid(format.opening.size(),
+                                  raw.size() - format.opening.size() - format.closing.size());
+            return true;
+        }
+    }
+    return false;
+}
 }
 
 MarkdownDocument::MarkdownDocument(QObject *parent)
@@ -242,10 +276,11 @@ int MarkdownDocument::applyEditorText(int start, int length, const QString &text
     int suffix = 0;
     // Use Qt's actual edit location when available. Two adjacent line endings
     // can look identical in the editor even when their source bytes differ.
-    if (editPosition >= 0 && editPosition + m_removed <= previous.size()
+    const bool matchesQtEdit = editPosition >= 0 && editPosition + m_removed <= previous.size()
             && editPosition + m_added <= text.size()
             && previous.left(editPosition) == text.left(editPosition)
-            && previous.mid(editPosition + m_removed) == text.mid(editPosition + m_added)) {
+            && previous.mid(editPosition + m_removed) == text.mid(editPosition + m_added);
+    if (matchesQtEdit) {
         prefix = editPosition;
         suffix = previous.size() - editPosition - m_removed;
     } else {
@@ -260,9 +295,16 @@ int MarkdownDocument::applyEditorText(int start, int length, const QString &text
     }
 
     const int from = sourceOffset(raw, prefix);
-    const int to = sourceOffset(raw, previous.size() - suffix);
+    const int replacedLength = previous.size() - prefix - suffix;
+    const int to = sourceOffset(raw, prefix + replacedLength);
     QString replacement = text.mid(prefix, text.size() - prefix - suffix);
-    if (replacement.contains(QLatin1Char('\n')))
+    // Qt reports a formatting command and its undo as replacements of the
+    // whole selection. Keep the original source for the body of the markup.
+    const bool preserved = matchesQtEdit && m_removed > 0 && m_added > 0
+            && raw.midRef(from, to - from) != previous.midRef(prefix, replacedLength)
+            && preserveFormattedText(previous.mid(prefix, replacedLength),
+                                     raw.mid(from, to - from), replacement);
+    if (!preserved && replacement.contains(QLatin1Char('\n')))
         replacement.replace(QStringLiteral("\n"), lineEnding(m_contents, start + from));
 
     m_contents.replace(start + from, to - from, replacement);

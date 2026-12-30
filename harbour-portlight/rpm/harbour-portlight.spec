@@ -40,9 +40,12 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 
 %files
 %defattr(-,root,root,-)
-%{_datadir}/%{name}
+%dir %{_datadir}/%{name}
+%{_datadir}/%{name}/qml
+%{_datadir}/%{name}/translations
+%dir %{_datadir}/%{name}/licenses
 %{_bindir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
-%license %{_datadir}/qt5/licenses/harbour-portlight/THIRD-PARTY-NOTICES.md
-%license %{_datadir}/qt5/licenses/harbour-portlight/LICENSE.md
+%license %{_datadir}/%{name}/licenses/THIRD-PARTY-NOTICES.md
+%license %{_datadir}/%{name}/licenses/LICENSE.md

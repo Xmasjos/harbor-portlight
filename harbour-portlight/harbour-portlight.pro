@@ -42,7 +42,6 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/cover/CoverPage.qml \
     qml/components/VaultEntryDelegate.qml \
     qml/components/RichTextArea.qml \
-    qml/components/PreviewSourceMapper.js \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
     qml/components/MarkdownKeyboardToolbar.qml \
@@ -71,7 +70,7 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 licenses.files = \
     $$PWD/../THIRD-PARTY-NOTICES.md \
     $$PWD/../md4c/LICENSE.md
-licenses.path = $$[QT_INSTALL_DATA]/licenses/$$TARGET
+licenses.path = /usr/share/$$TARGET/licenses
 INSTALLS += licenses
 
 # to disable building translations every time, comment out the

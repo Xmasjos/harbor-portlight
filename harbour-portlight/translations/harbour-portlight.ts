@@ -94,6 +94,10 @@
         <source>Note filename · %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Rename pending</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>PreviewEditor</name>
