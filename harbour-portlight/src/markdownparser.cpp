@@ -7,10 +7,19 @@
 #include <QString>
 #include <QVector>
 #include <QtConcurrent/QtConcurrentRun>
+#include <algorithm>
 
 namespace {
 
 using Node = MarkdownNode;
+
+bool countsForPreview(QChar character)
+{
+    // Rich text can collapse whitespace and insert objects such as task icons.
+    // A replacement character can also stand for a NUL emitted by md4c.
+    return !character.isSpace() && character != QChar::ObjectReplacementCharacter
+        && character != QChar::ReplacementCharacter;
+}
 
 struct ParseState
 {
@@ -19,8 +28,9 @@ struct ParseState
     QByteArray utf8;
     int byteOffset = 0;
     int sourceOffset = 0;
+    QVector<int> *previewOffsets = nullptr;
 
-    int taskOffset(int offset)
+    int utf16Offset(int offset)
     {
         // The input is valid UTF-8 from QString. Count one UTF-16 unit per
         // leading byte, or two for a supplementary character.
@@ -30,6 +40,28 @@ struct ParseState
                 sourceOffset += byte >= 0xf0 ? 2 : 1;
         }
         return sourceOffset;
+    }
+
+    void recordPreviewText(const char *text, int size, const QString &decoded)
+    {
+        if (!previewOffsets)
+            return;
+
+        // md4c also emits synthetic text, such as code indent and line breaks.
+        const quintptr address = reinterpret_cast<quintptr>(text);
+        const quintptr input = reinterpret_cast<quintptr>(utf8.constData());
+        if (size > utf8.size() || address < input
+                || address - input > quintptr(utf8.size() - size))
+            return;
+
+        const int offset = int(address - input);
+        const int start = utf16Offset(offset);
+        for (int i = 0; i < decoded.size(); ++i) {
+            if (countsForPreview(decoded.at(i)))
+                previewOffsets->append(start + i);
+        }
+        byteOffset = offset + size;
+        sourceOffset = start + decoded.size();
     }
 };
 
@@ -84,7 +116,7 @@ int enterBlock(MD_BLOCKTYPE type, void *detail, void *userdata)
         if (item->is_task) {
             node.attributes.insert(QStringLiteral("task"), true);
             node.attributes.insert(QStringLiteral("checked"), item->task_mark == 'x' || item->task_mark == 'X');
-            node.attributes.insert(QStringLiteral("taskOffset"), state->taskOffset(int(item->task_mark_offset)));
+            node.attributes.insert(QStringLiteral("taskOffset"), state->utf16Offset(int(item->task_mark_offset)));
         }
     }
     else if (type == MD_BLOCK_CODE)
@@ -143,6 +175,8 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
         node.type = QStringLiteral("text");
         node.text = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
                                              : QString::fromUtf8(text, int(size));
+        if (type != MD_TEXT_NULLCHAR)
+            state->recordPreviewText(text, int(size), node.text);
     }
     QVector<Node> &children = state->stack.last().children;
     if (node.type == QStringLiteral("text") && !children.isEmpty()
@@ -154,7 +188,8 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
     return 0;
 }
 
-int parseMarkdown(const QString &source, Node &root, int sourceStart = 0)
+int parseMarkdown(const QString &source, Node &root, int sourceStart = 0,
+                  QVector<int> *previewOffsets = nullptr)
 {
     MD_PARSER parser = {};
     parser.flags = MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS;
@@ -164,6 +199,7 @@ int parseMarkdown(const QString &source, Node &root, int sourceStart = 0)
     parser.leave_span = leaveSpan;
     parser.text = textCallback;
     ParseState state;
+    state.previewOffsets = previewOffsets;
     // Keep a file's BOM in source ranges, but treat it as metadata in Markdown.
     const int bomLength = sourceStart == 0 && source.startsWith(QChar(QChar::ByteOrderMark)) ? 1 : 0;
     state.utf8 = source.mid(bomLength).toUtf8();
@@ -304,6 +340,7 @@ QVector<RegionData> sourceRegions(const QString &source, const Node &root)
 struct MarkdownParser::ParseResult
 {
     QVector<RegionData> regions;
+    QVector<int> previewOffsets;
     QString error;
 };
 
@@ -315,6 +352,23 @@ MarkdownParser::MarkdownParser(QObject *parent)
 QString MarkdownParser::source() const { return m_source; }
 MarkdownAst *MarkdownParser::root() const { return m_root; }
 QString MarkdownParser::errorString() const { return m_errorString; }
+
+int MarkdownParser::sourcePositionForPreview(int start, int length, const QString &beforeTap) const
+{
+    const auto first = std::lower_bound(m_previewOffsets.cbegin(), m_previewOffsets.cend(), start);
+    const auto end = std::lower_bound(first, m_previewOffsets.cend(), start + length);
+    if (first == end)
+        return start;
+
+    // Between visible characters, use the preceding character's end. After a
+    // space or a line break, prefer the start of the next visible character.
+    const auto visible = std::count_if(beforeTap.cbegin(), beforeTap.cend(), countsForPreview);
+    const auto next = first + qMin(visible, end - first);
+    const bool afterText = !beforeTap.isEmpty() && countsForPreview(beforeTap.at(beforeTap.size() - 1));
+    if (next != end && (next == first || !afterText))
+        return *next;
+    return *(next - 1) + 1;
+}
 
 void MarkdownParser::setSource(const QString &source)
 {
@@ -339,7 +393,7 @@ void MarkdownParser::rebuild()
     const auto parse = [source]() {
         ParseResult output;
         Node root;
-        const int result = parseMarkdown(source, root);
+        const int result = parseMarkdown(source, root, 0, &output.previewOffsets);
         if (result == 0)
             output.regions = sourceRegions(source, root);
         else
@@ -381,6 +435,7 @@ void MarkdownParser::applyResult(const QString &source, const ParseResult &resul
 {
     const QString previousSource = m_parsedSource;
     m_parsedSource = source;
+    m_previewOffsets = result.previewOffsets;
     const QString previousError = m_errorString;
     m_errorString = result.error;
     const QVector<RegionData> &data = result.regions;

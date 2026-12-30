@@ -14,6 +14,7 @@ Item {
     property var activeInput: null
     property int editStart: 0
     property int editLength: 0
+    property int editCursor: 0
     property int pendingAnchor: -1
     property bool pendingEdit: false
     property var toolbarSelection: null
@@ -38,21 +39,24 @@ Item {
             parser.source = document.editorContents
     }
 
-    function beginRegion(region) {
+    function beginRegion(region, anchor) {
         if (region) {
             editStart = region.sourceStart
             editLength = region.sourceLength
+            var offset = Math.max(0, Math.min(anchor - editStart, editLength))
+            editCursor = document.editorText(editStart, offset).length
             activeRegionId = region.id
         } else {
             editStart = 0
             editLength = 0
+            editCursor = 0
             activeRegionId = 0
         }
     }
 
     function mountInput(input) {
         activeInput = input
-        input.startEditing(editStart, editLength, 0)
+        input.startEditing(editStart, editLength, editCursor)
         input.forceActiveFocus()
     }
 
@@ -84,17 +88,17 @@ Item {
         refresh()
     }
 
-    function selectRegion(region) {
+    function selectRegion(region, anchor) {
         if (parser.parsing)
             return
         if (!editing) {
-            beginRegion(region)
+            beginRegion(region, anchor)
             return
         }
         flush()
         var length = activeInput ? activeInput.sourceLength : editLength
         var shift = region.sourceStart > editStart ? length - editLength : 0
-        pendingAnchor = region.sourceStart + shift
+        pendingAnchor = anchor + shift
         pendingEdit = true
         finishEditing(true)
         if (!parser.parsing)
@@ -138,7 +142,7 @@ Item {
             if (anchor < region.sourceStart + region.sourceLength || i === regions.length - 1) {
                 regionList.positionViewAtIndex(i, ListView.Contain)
                 if (activate)
-                    beginRegion(region)
+                    beginRegion(region, anchor)
                 return
             }
         }
@@ -411,14 +415,16 @@ Item {
             width: ListView.view.width
             height: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
 
-            Text {
+            TextEdit {
                 id: rendered
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: !row.editing
                 text: preview.renderChildren(row.region.children, "", 0)
-                textFormat: Text.RichText
-                wrapMode: Text.Wrap
+                textFormat: TextEdit.RichText
+                wrapMode: TextEdit.Wrap
+                readOnly: true
+                activeFocusOnPress: false
                 color: Theme.primaryColor
                 font.pixelSize: Theme.fontSizeMedium
 
@@ -426,10 +432,14 @@ Item {
                     anchors.fill: parent
                     onClicked: {
                         var task = /^task:(\d+)$/.exec(rendered.linkAt(mouse.x, mouse.y))
-                        if (task)
+                        if (task) {
                             preview.toggleTask(row.region, Number(task[1]))
-                        else
-                            preview.selectRegion(row.region)
+                        } else if (!parser.parsing) {
+                            var position = rendered.positionAt(mouse.x, mouse.y)
+                            var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
+                                    row.region.sourceLength, rendered.getText(0, position))
+                            preview.selectRegion(row.region, anchor)
+                        }
                     }
                 }
             }
