@@ -20,6 +20,8 @@ Item {
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
+    readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
+    readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
 
     signal sourceEditorRequested()
 
@@ -99,6 +101,30 @@ Item {
             openPendingRegion()
     }
 
+    function toggleTask(region, offset) {
+        if (parser.parsing || !document.ready)
+            return
+
+        var start = region.sourceStart
+        var length = region.sourceLength
+        if (offset <= start || offset + 1 >= start + length)
+            return
+
+        // The rendered region still uses the snapshot from before the active edit.
+        flush()
+        var shift = activeInput && start > editStart ? activeInput.sourceLength - editLength : 0
+        var source = document.editorContents
+        if (source.substr(start + shift, length) !== parser.source.substr(start, length))
+            return
+        offset += shift
+        var marker = source.substr(offset - 1, 3)
+        if (!/^\[[ xX]\]$/.test(marker))
+            return
+
+        document.applyEditorText(offset, 1, marker === "[ ]" ? "x" : " ")
+        finishEditing()
+    }
+
     function openPendingRegion() {
         if (pendingAnchor < 0)
             return
@@ -162,14 +188,38 @@ Item {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
 
-    function renderChildren(nodes) {
+    function taskIcon(checked, color) {
+        var size = Math.round(Theme.fontSizeMedium * 1.25)
+        // Qt centers the whole image. Extra canvas below the square raises its artwork.
+        var imageHeight = Math.round(size * 30 / 24)
+        var rgb = "#" + color.toString().slice(-6)
+        var shape
+        if (checked) {
+            // The second contour cuts the tick out so it shows the note background.
+            shape = "<path fill='" + rgb + "' fill-rule='evenodd'"
+                    + " d='M5 1H19Q23 1 23 5V19Q23 23 19 23H5Q1 23 1 19V5Q1 1 5 1Z"
+                    + " M6.5 12.25L8 10.75L10.5 13.25L16 7.75L17.5 9.25L10.5 16.25Z'/>"
+        } else {
+            shape = "<rect x='2' y='2' width='20' height='20' rx='3'"
+                    + " fill='none' stroke='" + rgb + "' stroke-width='2'/>"
+        }
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'"
+                + " width='" + size + "' height='" + imageHeight + "'>" + shape + "</svg>"
+        return "<img src='data:image/svg+xml;base64," + Qt.btoa(svg)
+                + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
+    }
+
+    function renderChildren(nodes, parentType, listDepth, strikeTaskText) {
         var result = ""
-        for (var i = 0; i < nodes.length; ++i)
-            result += renderNode(nodes[i])
+        for (var i = 0; i < nodes.length; ++i) {
+            var node = nodes[i]
+            var content = renderNode(node, parentType, listDepth, strikeTaskText && node.type === "paragraph")
+            result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
+        }
         return result
     }
 
-    function renderNode(node) {
+    function renderNode(node, parentType, listDepth, strikeParagraph) {
         if (node.type === "text")
             return escapeHtml(node.text)
         if (node.type === "hardBreak" || node.type === "softBreak")
@@ -177,21 +227,43 @@ Item {
         if (node.type === "thematicBreak")
             return "<hr/>"
 
-        var content = renderChildren(node.children || [])
         var attributes = node.attributes || {}
+        var isTask = node.type === "listItem" && attributes.task
+        var isList = node.type === "orderedList" || node.type === "unorderedList"
+        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0),
+                                     isTask && attributes.checked)
+        if (strikeParagraph)
+            content = "<s>" + content + "</s>"
         var tags = {
             paragraph: "p", emphasis: "em", strong: "strong", strikethrough: "s",
             orderedList: "ol", unorderedList: "ul", listItem: "li", inlineCode: "code",
             codeBlock: "pre", quote: "blockquote"
         }
         var tag = tags[node.type]
+        var style = ""
         if (node.type === "heading")
             tag = "h" + attributes.level
-        if (node.type === "listItem" && attributes.task)
-            content = (attributes.checked ? "☑ " : "☐ ") + content
+        if (isTask) {
+            // The checkbox is the marker. Only nested task rows need a list indent.
+            if (parentType === "unorderedList") {
+                tag = "div"
+                style = "-qt-block-indent:" + (listDepth - 1) + ";"
+            }
+            var icon = attributes.checked ? checkedTaskIcon : openTaskIcon
+            var checkbox = "<a href='task:" + attributes.taskOffset
+                    + "' style='text-decoration:none'>" + icon + "&nbsp;</a>"
+            // Keep the first paragraph of a loose task item as compact as a tight item.
+            if (content.indexOf("<p>") === 0)
+                content = "<p style='" + style + "margin-top:0;margin-bottom:0'>"
+                        + checkbox + content.substring(3)
+            else
+                content = checkbox + content
+        }
         if (node.type === "orderedList")
             return "<ol start='" + attributes.start + "'>" + content + "</ol>"
-        return tag ? "<" + tag + ">" + content + "</" + tag + ">" : content
+        if (!tag)
+            return content
+        return "<" + tag + (style ? " style='" + style + "'" : "") + ">" + content + "</" + tag + ">"
     }
 
     function beginToolbarCommand() {
@@ -344,7 +416,7 @@ Item {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: !row.editing
-                text: preview.renderChildren(row.region.children)
+                text: preview.renderChildren(row.region.children, "", 0)
                 textFormat: Text.RichText
                 wrapMode: Text.Wrap
                 color: Theme.primaryColor
@@ -352,7 +424,13 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: preview.selectRegion(row.region)
+                    onClicked: {
+                        var task = /^task:(\d+)$/.exec(rendered.linkAt(mouse.x, mouse.y))
+                        if (task)
+                            preview.toggleTask(row.region, Number(task[1]))
+                        else
+                            preview.selectRegion(row.region)
+                    }
                 }
             }
 

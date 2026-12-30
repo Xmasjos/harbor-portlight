@@ -16,6 +16,18 @@ struct ParseState
 {
     QVector<Node> stack;
     Node root;
+    QByteArray utf8;
+    int byteOffset = 0;
+    int sourceOffset = 0;
+
+    int taskOffset(int offset)
+    {
+        // md4c visits task markers in source order. Decode each intervening
+        // slice once to convert its byte offsets to positions in the QString.
+        sourceOffset += QString::fromUtf8(utf8.constData() + byteOffset, offset - byteOffset).size();
+        byteOffset = offset;
+        return sourceOffset;
+    }
 };
 
 QString blockName(MD_BLOCKTYPE type)
@@ -69,6 +81,7 @@ int enterBlock(MD_BLOCKTYPE type, void *detail, void *userdata)
         if (item->is_task) {
             node.attributes.insert(QStringLiteral("task"), true);
             node.attributes.insert(QStringLiteral("checked"), item->task_mark == 'x' || item->task_mark == 'X');
+            node.attributes.insert(QStringLiteral("taskOffset"), state->taskOffset(int(item->task_mark_offset)));
         }
     }
     else if (type == MD_BLOCK_CODE)
@@ -138,7 +151,7 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
     return 0;
 }
 
-int parseMarkdown(const QString &source, Node &root)
+int parseMarkdown(const QString &source, Node &root, int sourceStart = 0)
 {
     MD_PARSER parser = {};
     parser.flags = MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS;
@@ -148,8 +161,9 @@ int parseMarkdown(const QString &source, Node &root)
     parser.leave_span = leaveSpan;
     parser.text = textCallback;
     ParseState state;
-    const QByteArray utf8 = source.toUtf8();
-    const int result = md_parse(utf8.constData(), MD_SIZE(utf8.size()), &parser, &state);
+    state.utf8 = source.toUtf8();
+    state.sourceOffset = sourceStart;
+    const int result = md_parse(state.utf8.constData(), MD_SIZE(state.utf8.size()), &parser, &state);
     if (result == 0)
         root = state.root;
     return result;
@@ -252,7 +266,7 @@ QVector<RegionData> sourceRegions(const QString &source, const Node &root)
                 return wholeDocumentRegion(root, source.size());
 
             Node local;
-            if (parseMarkdown(source.mid(start, end - start), local) != 0)
+            if (parseMarkdown(source.mid(start, end - start), local, start) != 0)
                 return wholeDocumentRegion(root, source.size());
 
             bool equal = nodeIndex + local.children.size() <= root.children.size();

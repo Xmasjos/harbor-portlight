@@ -174,7 +174,6 @@ Page {
                         { name: "Highlight background", value: Theme.highlightBackgroundColor },
                         { name: "Background glow", value: Theme.backgroundGlowColor },
                         { name: "Error", value: Theme.errorColor },
-                        { name: "Hightlight dimmer", value: Theme.highlightDimmerColor },
                         { name: "Overlay background", value: Theme.overlayBackgroundColor }
                     ]
                     Column {

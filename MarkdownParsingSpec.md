@@ -31,7 +31,7 @@ The adapter uses md4c's block, span and text callbacks to build the semantic tre
 
 The parser first parses the full source. It proposes region boundaries at blank lines, parses candidates and extends them until their nodes match the next nodes in the full parse. A bounded amount of extra parsing is allowed. If matching fails or the budget is exceeded, the parser uses a single document-sized region.
 
-Ranges use half-open UTF-16 indices into the parser's source string. They include the final nonblank line ending where present. Separating blank lines and source without rendered nodes can remain in gaps. A region can contain several semantic nodes.
+Ranges use half-open UTF-16 indices into the parser's source string. They include the final nonblank line ending where present. Separating blank lines and source without rendered nodes can remain in gaps. A region can contain several semantic nodes. Task list items expose a UTF-16 position for the character inside their Markdown checkbox marker.
 
 Matching the current AST is a conservative grouping heuristic. It cannot establish that future edits will be independent of neighbouring regions or document-wide references. Region edits use a full parse after the session ends.
 
