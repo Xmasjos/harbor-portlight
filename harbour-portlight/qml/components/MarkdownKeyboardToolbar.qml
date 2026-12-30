@@ -11,9 +11,11 @@ Item {
     signal interaction(string phase)
 
     readonly property bool lightAmbience: Theme.colorScheme === Theme.DarkOnLight
+    readonly property real toolbarIconSize: Theme.iconSizeMedium * 0.8
     property bool interacting: false
     property string headingCommand: "heading3"
     property string listCommand: "bullet"
+    property string codeCommand: "inlineCode"
     property string openGroup: ""
     property bool sliding: false
     property real slideX: 0
@@ -37,10 +39,15 @@ Item {
         { label: "H5", command: "heading5" }, { label: "H6", command: "heading6" }
     ]
     property var lists: [
-        { label: "☑", command: "task" }, { label: "•", command: "bullet" },
+        { icon: "image://theme/icon-m-certificates", command: "task" },
+        { icon: "image://theme/icon-m-menu", command: "bullet" },
         { label: "1.", command: "number" }
     ]
-    property var options: openGroup === "heading" ? headings : lists
+    property var codes: [
+        { label: "`", command: "inlineCode" },
+        { label: "<>", command: "codeBlock" }
+    ]
+    property var options: groupOptions(openGroup)
 
     height: Theme.itemSizeExtraSmall + Theme.paddingSmall
     width: parent.width
@@ -49,16 +56,34 @@ Item {
     function keyLabel(key) {
         if (key.group === "heading")
             return "H" + headingCommand.slice(-1)
-        if (key.group === "list")
-            return lists[defaultIndex("list")].label
+        if (key.group === "list" || key.group === "code")
+            return groupOptions(key.group)[defaultIndex(key.group)].label || ""
         return key.label || ""
     }
 
-    function defaultIndex(group) {
+    function keyIcon(key) {
+        if (key.group === "list")
+            return lists[defaultIndex("list")].icon || ""
+        return key.icon || ""
+    }
+
+    function groupOptions(group) {
         if (group === "heading")
-            return Number(headingCommand.slice(-1)) - 1
-        for (var i = 0; i < lists.length; ++i) {
-            if (lists[i].command === listCommand)
+            return headings
+        if (group === "code")
+            return codes
+        return lists
+    }
+
+    function defaultIndex(group) {
+        var command = listCommand
+        if (group === "heading")
+            command = headingCommand
+        else if (group === "code")
+            command = codeCommand
+        var choices = groupOptions(group)
+        for (var i = 0; i < choices.length; ++i) {
+            if (choices[i].command === command)
                 return i
         }
         return 0
@@ -85,8 +110,10 @@ Item {
         var command = options[index].command
         if (openGroup === "heading")
             headingCommand = command
-        else
+        else if (openGroup === "list")
             listCommand = command
+        else if (openGroup === "code")
+            codeCommand = command
         closeOptions()
         commandRequested(command)
     }
@@ -161,6 +188,8 @@ Item {
                 { label: "B", style: "bold", command: "bold" },
                 { label: "I", style: "italic", command: "italic" },
                 { label: "S", style: "strike", command: "strike" },
+                { command: "quote" },
+                { group: "code" },
                 { label: "H", group: "heading" },
                 { label: "≡", group: "list" },
                 { command: "link", icon: "image://theme/icon-m-link" }
@@ -191,10 +220,11 @@ Item {
                     anchors.fill: parent
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    visible: !modelData.icon
+                    visible: !toolbar.keyIcon(modelData) && modelData.command !== "quote"
                     text: toolbar.keyLabel(modelData)
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeMedium
+                    fontSizeMode: Text.Fit
                     font.bold: modelData.style === "bold"
                     font.italic: modelData.style === "italic"
                     font.strikeout: modelData.style === "strike"
@@ -203,10 +233,31 @@ Item {
 
                 Icon {
                     anchors.centerIn: parent
-                    visible: !!modelData.icon
-                    source: modelData.icon || ""
+                    width: toolbar.toolbarIconSize
+                    height: width
+                    fillMode: Image.PreserveAspectFit
+                    visible: !!toolbar.keyIcon(modelData)
+                    source: toolbar.keyIcon(modelData)
                     highlighted: touch.pressed
                     color: key.foregroundColor
+                }
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Theme.paddingSmall / 2
+                    visible: modelData.command === "quote"
+                    Rectangle {
+                        width: Math.max(1, Theme.paddingSmall / 3)
+                        height: Theme.fontSizeMedium
+                        color: key.foregroundColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Label {
+                        text: "❝"
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: key.foregroundColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
 
                 MouseArea {
@@ -325,13 +376,22 @@ Item {
                         anchors.fill: parent
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
-                        text: modelData.label
-                        visible: toolbar.expanded || active
+                        text: modelData.label || ""
+                        visible: !modelData.icon && (toolbar.expanded || active)
                         color: active ? Theme.primaryColor : Theme.secondaryColor
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeLarge
                         font.bold: active
                         fontSizeMode: Text.Fit
+                    }
+                    Icon {
+                        anchors.centerIn: parent
+                        width: toolbar.toolbarIconSize
+                        height: width
+                        fillMode: Image.PreserveAspectFit
+                        visible: !!modelData.icon && (toolbar.expanded || index === toolbar.highlightedOption)
+                        source: modelData.icon || ""
+                        color: index === toolbar.highlightedOption ? Theme.primaryColor : Theme.secondaryColor
                     }
                 }
             }
