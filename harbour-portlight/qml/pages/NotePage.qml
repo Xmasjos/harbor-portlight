@@ -10,7 +10,6 @@ Page {
     property string notePath
     property bool usePreview: true
     property bool focusSourceOnOpen: false
-    property bool finishOnKeyboardHide: false
     property string notice: ""
     property bool reloadRequested: false
     property bool autoSavePending: false
@@ -237,7 +236,6 @@ Page {
             initialSourcePosition: notePage.editorPosition
             showToolbar: appWindow.showEditingToolbar
             pageActive: notePage.status === PageStatus.Active
-            finishOnKeyboardHide: notePage.finishOnKeyboardHide
             onSourceEditorRequested: notePage.switchEditor()
         }
     }

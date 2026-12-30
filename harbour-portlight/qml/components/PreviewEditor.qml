@@ -7,7 +7,6 @@ Item {
 
     property var document
     property bool showToolbar: true
-    property bool finishOnKeyboardHide: false
     property bool pageActive: true
     property int initialSourcePosition: -1
     property int activeRegionId: -1
@@ -160,8 +159,7 @@ Item {
         onTriggered: {
             if (!preview.editing || !preview.pageActive || !Qt.application.active || toolbar.interacting)
                 return
-            if (!preview.activeInput || (!preview.activeInput.activeFocus
-                    && (Qt.inputMethod.visible || preview.finishOnKeyboardHide))) {
+            if (!preview.activeInput || !preview.activeInput.activeFocus) {
                 preview.finishEditing()
             }
         }
@@ -171,8 +169,7 @@ Item {
         target: Qt.inputMethod
         onVisibleChanged: {
             if (!Qt.inputMethod.visible && !toolbar.interacting
-                    && preview.finishOnKeyboardHide && preview.pageActive
-                    && Qt.application.active)
+                    && preview.pageActive && Qt.application.active)
                 preview.finishEditing()
         }
     }
