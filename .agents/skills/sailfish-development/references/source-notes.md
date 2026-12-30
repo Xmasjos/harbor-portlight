@@ -1,6 +1,6 @@
 # Sources, provenance and further reading
 
-This skillset is primarily adapted from [ilpianista/sailfishos-skills](https://github.com/ilpianista/sailfishos-skills) by Andrea Scarpino, with Portlight-specific changes and additional guidance informed by the references below. The upstream MIT license and copyright notice are preserved in [LICENSE](../../LICENSE).
+This skillset is partially derived from or informed by [ilpianista/sailfishos-skills](https://github.com/ilpianista/sailfishos-skills) and supplemented with Portlight-specific guidance. See [Third-party notices](../../THIRD-PARTY-NOTICES.md) for attribution, licensing and the limits of known provenance.
 
 ## Primary official references
 
@@ -36,9 +36,7 @@ https://github.com/ilpianista/sailfishos-skills
 
 - Repository describes Agent Skills-compatible SailfishOS development skills
   for tools including Codex and Claude Code.
-- Primary source of adapted SailfishOS skills, including their application-development guidance and portable, agent-neutral format.
-- Copyright (c) 2026 Andrea Scarpino; MIT license. See the [upstream license](https://github.com/ilpianista/sailfishos-skills/blob/master/LICENSE).
-- Adapted and supplemented for Portlight. The exact upstream revision used for the initial adaptation was not recorded.
+- Primary upstream source informing the local Sailfish development guidance. See the [third-party notice](../../THIRD-PARTY-NOTICES.md#ilpianistasailfishos-skills) for attribution and licensing.
 
 ### ozzi-/sailfish-os-emulator-skill
 
@@ -76,14 +74,4 @@ Check each project's own license before copying source code or substantial text.
 
 ## Provenance policy for future contributions
 
-When adding material from another project:
-
-1. Record the exact repository, path, revision/date and author where known.
-2. Inspect the license at both repository and file level.
-3. Do not copy from repositories with no applicable license without permission.
-4. Preserve required notices for MIT/BSD/Apache and other licenses.
-5. Keep GPL-derived material separate unless the resulting distribution is
-   intentionally compatible with the applicable GPL obligations.
-6. Distinguish verbatim excerpts, adaptations, factual notes and independently
-   written guidance.
-7. Recheck upstream links and release-specific technical claims periodically.
+Follow the [skill provenance and licensing policy](../../THIRD-PARTY-NOTICES.md#adding-skills-or-updating-provenance).
