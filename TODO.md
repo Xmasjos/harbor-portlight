@@ -1,6 +1,14 @@
 # TODO
 
-Current device workflow: search the configured vault, open a Markdown note, edit it, and save it back to the synced file.
+Current device workflow: choose a registered vault, search it, open a Markdown note, edit it, and save it back to the synced file.
+
+## 0. Manage multiple vaults
+
+- Add a Vaults view as the app root, with an **Add your first vault** empty state and a folder picker for registering vaults. (Implemented; device verification pending.)
+- Open a vault from the list; Back at the vault root returns to the Vaults view. (Implemented; device verification pending.)
+- Add **Open on launch** / **Stop opening on launch** to a vault's context menu when multiple vaults are registered. With one vault, open it automatically and hide the launch setting; with multiple vaults and no launch choice, start at the Vaults view. (Implemented; device verification pending.)
+- Later: consider showing the most recently used vault prominently in the Vaults view; do not automatically open it for now.
+- Later: add search across registered vaults in a separate view, identifying each result's vault. Keep note links scoped to their own vault; cross-vault links are unsupported.
 
 ## 1. Make vault navigation user-friendly (Silica page stack; verified on device)
 
@@ -61,6 +69,49 @@ Current device workflow: search the configured vault, open a Markdown note, edit
 ### 4.5 Consider visual Markdown editing
 
 - Only after text editing is reliable, consider rendering/editing inline images, links, checkboxes, and code blocks without losing source syntax.
+
+### 4.6 Add a native PreviewNoteEditor
+
+- Keep the pure source editor available as a separate editing mode.
+- In preview mode, render inactive blocks and show the Markdown source for the block being edited; allow checkbox and link interaction without preventing direct source edits.
+- [ ] Standard Markdown features ([inventory](docs/obsidian-markdown-features.md#standard-markdown)):
+  - [x] Feature 1
+  - [x] Feature 2
+  - [x] Feature 3
+  - [x] Feature 4
+  - [x] Feature 5
+  - [x] Feature 6
+  - [x] Feature 7
+  - [x] Feature 8
+  - [x] Feature 9
+  - [ ] Feature 10 — inline links, reference links, and images, including clickable images nested inside links
+  - [x] Feature 11
+  - [x] Feature 12
+- [ ] Obsidian formatting extensions ([inventory](docs/obsidian-markdown-features.md#obsidian-formatting-extensions)):
+  - [ ] Feature 1
+  - [ ] Feature 2
+  - [ ] Feature 3
+  - [ ] Feature 4
+  - [ ] Feature 5
+  - [ ] Feature 6
+- [ ] Links and embeds ([inventory](docs/obsidian-markdown-features.md#links-and-embeds)):
+  - [ ] Feature 1
+  - [ ] Feature 2
+  - [ ] Feature 3
+  - [ ] Feature 4
+  - [ ] Feature 5
+  - [ ] Feature 6
+  - [ ] Feature 7
+  - [ ] Feature 8
+- [ ] Tags and properties ([inventory](docs/obsidian-markdown-features.md#tags-and-properties)):
+  - [ ] Feature 1
+  - [ ] Feature 2
+  - [ ] Feature 3
+
+### 4.7 Add quick actions for Markdown editing
+
+- Provide shortcuts for common structures, starting with **Start a numbered list** and **Start a todo list**.
+- Explore where these actions belong: the editor's pulley menu, a paragraph context menu, or another compact and discoverable control. Choose the layout based on the number of actions so it remains easy to scan and reach.
 
 ## 5. Create and organize notes (implemented & verified on device)
 
@@ -156,7 +207,7 @@ Current device workflow: search the configured vault, open a Markdown note, edit
 ## 21. Reduce processor usage
 - When the app is not in the foreground, stop active folder watches so no folder watches remain running in the background.
 
-## 22. Log on quit issue
+## 22. Log on quit issue (fixed)
 - Resolve the log on app exit: [W] unknown:174 - file:///usr/share/Harbour-portlight/qml/pages/NotePage.qml:174: TypeError: Cannot call method 'unwatchNote' of null
 
 

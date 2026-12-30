@@ -23,8 +23,12 @@ A timestamp-named Markdown note for jotting down text. Saved in the configured q
 
 ## Editing
 
-**WebView**:
-The optional embedded Sailfish Gecko component that hosts the bundled CodeMirror editor; it is not an Obsidian runtime or Markdown preview. Vault access and app controls remain native.
+**Preview editor**:
+A native editing view that renders Markdown and opens a region's source for editing when tapped.
+_Avoid_: Preview mode
+
+**Source region**:
+A contiguous range of Markdown source that the preview can open for editing as a unit.
 
 **External change**:
 A change to an open note made outside the app; treated as a save conflict to prevent silently overwriting the newer file.
