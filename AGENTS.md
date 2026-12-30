@@ -4,7 +4,7 @@
 - Apply DRY when behavior and responsibility match: search for existing code that does the same job and extend or share it instead of adding a parallel version. Similar code with a different use or reason to change should remain separate so each implementation can diverge as needed.
 - For Portlight-specific terminology, read [GLOSSARY.md](GLOSSARY.md) when a task involves those concepts.
 - When lasting concepts, architecture, or workflows change, update relevant harness docs (glossary, instructions, skills) if useful; skip implementation details.
-- Do not run project builds unless the user explicitly asks; build outputs are not used in this workflow.
+- Do not run project builds by default; only build when the user explicitly requests it. Builds are slow and produce verbose output. Prefer targeted, non-build checks and report what was not built or tested.
 - For Sailfish APIs, consult the [Sailfish app docs](https://docs.sailfishos.org/Develop/Apps/) and [Silica API docs](https://sailfishos.org/develop/docs/silica).
 - Target Sailfish OS, Sailfish Silica, Qt 5.6.3.
 - Use documentation matching the active Sailfish SDK.
