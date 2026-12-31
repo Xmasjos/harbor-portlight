@@ -62,10 +62,23 @@ jobs:
         run: |
           set -euo pipefail
           tag="main-$COMMIT_SHA"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" output/*.rpm --clobber
+          shopt -s nullglob
+          assets=(output/*.rpm)
+          test "${#assets[@]}" -eq 1
+          asset_name="$(basename "${assets[0]}")"
+          if release=$(gh release view "$tag" --json isDraft,assets); then
+            if jq -e --arg name "$asset_name" '.assets | any(.name == $name and .state != "uploaded")' <<< "$release" >/dev/null; then
+              echo "Existing asset $asset_name is not fully uploaded; inspect the release before retrying." >&2
+              exit 1
+            fi
+            if ! jq -e --arg name "$asset_name" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
+              gh release upload "$tag" "${assets[0]}"
+            fi
+            if jq -e '.isDraft' <<< "$release" >/dev/null; then
+              gh release edit "$tag" --draft=false
+            fi
           else
-            gh release create "$tag" output/*.rpm --target "$COMMIT_SHA" \
+            gh release create "$tag" "${assets[0]}" --target "$COMMIT_SHA" \
               --title "Main build ${COMMIT_SHA:0:12}" \
               --notes "Automated production build for commit $COMMIT_SHA."
           fi

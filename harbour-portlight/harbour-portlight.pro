@@ -73,7 +73,7 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 licenses.files = \
     $$PWD/../THIRD-PARTY-NOTICES.md \
     $$PWD/../LICENSE
-licenses.path = /usr/share/$$TARGET/licenses
+licenses.path = /usr/share/$$PORTLIGHT_APPLICATION_ID/licenses
 md4cLicense.files = $$PWD/../md4c/LICENSE.md
 md4cLicense.path = $$licenses.path/md4c
 INSTALLS += licenses md4cLicense
