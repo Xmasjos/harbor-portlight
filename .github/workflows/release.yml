@@ -76,7 +76,7 @@ jobs:
           RPM_RELEASE="$rpm_release.$BUILD_NUMBER"
           docker run --rm --privileged \
             -v "$PWD:/share" \
-            -e SDK_VERSION -e APP_VERSION -e RPM_RELEASE \
+            -e SDK_VERSION -e APP_VERSION -e RPM_RELEASE="$RPM_RELEASE" \
             coderus/sailfishos-platform-sdk:"$SDK_VERSION" \
             /bin/bash -euo pipefail -c '
               mkdir -p /home/mersdk/portlight-build
