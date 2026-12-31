@@ -1,0 +1,152 @@
+name: Release Sailfish RPM
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  VERSION_BASELINE: 290d491822088930b12d9d8ed943e0d65194b92e # Existing 0.1 release pipeline
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.package.outputs.package_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Check version baseline
+        run: |
+          if ! git tag --merged HEAD --list 'v*' | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo '::error::A reachable version tag such as v0.1.0 is required.'
+            exit 1
+          fi
+
+      - uses: gittools/actions/gitversion/setup@v4.7.0
+        with:
+          versionSpec: '6.8.2'
+
+      - name: Calculate application version
+        id: version
+        uses: gittools/actions/gitversion/execute@v4.7.0
+        with:
+          configFilePath: GitVersion.yml
+          disableNormalization: true
+          disableCache: true
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff@2.14.2
+
+      - name: Generate release notes and changelog
+        env:
+          PREVIOUS_MAIN: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          if [[ "$PREVIOUS_MAIN" != "$VERSION_BASELINE" ]] &&
+             ! git merge-base --is-ancestor "$VERSION_BASELINE" "$PREVIOUS_MAIN"; then
+            PREVIOUS_MAIN=$VERSION_BASELINE
+          fi
+          git cliff --config .github/cliff.toml --strip header --output output/RELEASE-NOTES.md "$PREVIOUS_MAIN..HEAD"
+          git cliff --config .github/cliff.toml --output output/CHANGELOG.md "$VERSION_BASELINE..HEAD"
+
+      - name: Build production RPM
+        id: package
+        env:
+          SDK_VERSION: 4.4.0.68
+          APP_VERSION: ${{ steps.version.outputs.majorMinorPatch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          rpm_release=$(awk '$1 == "Release:" { print $2 }' harbour-portlight/rpm/harbour-portlight.spec)
+          [[ "$rpm_release" =~ ^[0-9]+$ ]]
+          RPM_RELEASE="$rpm_release.$BUILD_NUMBER"
+          docker run --rm --privileged \
+            -v "$PWD:/share" \
+            -e SDK_VERSION -e APP_VERSION -e RPM_RELEASE \
+            coderus/sailfishos-platform-sdk:"$SDK_VERSION" \
+            /bin/bash -euo pipefail -c '
+              mkdir -p /home/mersdk/portlight-build
+              cp -a /share/harbour-portlight /share/md4c /share/THIRD-PARTY-NOTICES.md /share/LICENSE /home/mersdk/portlight-build/
+              cd /home/mersdk/portlight-build/harbour-portlight
+              sed -i "s/^Version:.*/Version:    $APP_VERSION/; s/^Release:.*/Release:    $RPM_RELEASE/" rpm/harbour-portlight.spec
+              sed -i "s/^%qmake5 harbour-portlight.pro$/& PORTLIGHT_BUILD_VERSION=%{version}-%{release}/" rpm/harbour-portlight.spec
+              mb2 -t "SailfishOS-$SDK_VERSION-aarch64" -s rpm/harbour-portlight.spec --no-fix-version build
+              sudo install -m 0644 "RPMS/harbour-portlight-$APP_VERSION-$RPM_RELEASE.aarch64.rpm" /share/output/
+            '
+          printf 'package_version=%s-%s\n' "$APP_VERSION" "$RPM_RELEASE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sailfish-rpm
+          path: output/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sailfish-rpm
+          path: output
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          PACKAGE_VERSION: ${{ needs.build.outputs.package_version }}
+        run: |
+          set -euo pipefail
+          tag="main-$COMMIT_SHA"
+          assets=("output/harbour-portlight-$PACKAGE_VERSION.aarch64.rpm" output/CHANGELOG.md)
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+
+          notes=output/RELEASE-NOTES.md
+          printf '\nBuild commit: %s\n' "$COMMIT_SHA" >> "$notes"
+          if release=$(gh release view "$tag" --json isDraft,assets); then
+            for asset in "${assets[@]}"; do
+              asset_name=$(basename "$asset")
+              # GitHub can leave an empty starter asset after a failed upload.
+              starter_url=$(jq -r --arg name "$asset_name" '.assets[] | select(.name == $name and .state == "starter" and .size == 0) | .apiUrl' <<< "$release")
+              if [[ -n "$starter_url" ]]; then
+                asset_id=${starter_url##*/}
+                [[ "$asset_id" =~ ^[0-9]+$ ]]
+                gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset_id"
+                release=$(gh release view "$tag" --json isDraft,assets)
+              fi
+              if jq -e --arg name "$asset_name" '.assets | any(.name == $name and .state != "uploaded")' <<< "$release" >/dev/null; then
+                echo "Existing asset $asset_name is not fully uploaded; inspect the release before retrying." >&2
+                exit 1
+              fi
+              if ! jq -e --arg name "$asset_name" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
+                gh release upload "$tag" "$asset"
+              fi
+            done
+            if jq -e '.isDraft' <<< "$release" >/dev/null; then
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            gh release create "$tag" "${assets[@]}" --target "$COMMIT_SHA" \
+              --title "Portlight $PACKAGE_VERSION" \
+              --notes-file "$notes"
+          fi

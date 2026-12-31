@@ -1,9 +1,9 @@
 Name:       harbour-portlight
 
 Summary:    Portlight
-Version:    0.1
+Version:    0.1.0
 Release:    4
-License:    LICENSE
+License:    MIT
 URL:        http://example.org/
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
@@ -36,7 +36,10 @@ Don't know yet
 %install
 %qmake5_install
 
+%{__strip} --strip-unneeded %{buildroot}%{_bindir}/%{name}
 desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/applications                %{buildroot}%{_datadir}/applications/*.desktop
+find %{buildroot}%{_datadir}/%{name}/qml %{buildroot}%{_datadir}/%{name}/licenses -type f -exec chmod 0644 {} +
+sed -i 's/\r$//' %{buildroot}%{_datadir}/%{name}/licenses/md4c/LICENSE.md
 
 %files
 %defattr(-,root,root,-)
@@ -44,8 +47,14 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/%{name}/qml
 %{_datadir}/%{name}/translations
 %dir %{_datadir}/%{name}/licenses
+%dir %{_datadir}/%{name}/licenses/md4c
 %{_bindir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 %license %{_datadir}/%{name}/licenses/THIRD-PARTY-NOTICES.md
-%license %{_datadir}/%{name}/licenses/LICENSE.md
+%license %{_datadir}/%{name}/licenses/LICENSE
+%license %{_datadir}/%{name}/licenses/md4c/LICENSE.md
+
+%changelog
+* Wed Dec 30 2026 Portlight contributors - %{version}-%{release}
+- Package Portlight and its third-party notices.

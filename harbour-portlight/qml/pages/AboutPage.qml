@@ -36,6 +36,13 @@ Page {
             }
 
             Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: portlightBuildVersion
+                color: Theme.secondaryColor
+            }
+
+            Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.Wrap

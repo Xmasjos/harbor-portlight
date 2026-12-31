@@ -60,6 +60,8 @@ Open `harbour-portlight/harbour-portlight-dev.pro` as a separate project in Sail
 
 The regular project uses `harbour-portlight.pro` and `rpm/harbour-portlight.spec`. Each project builds one app package and has its own build directory.
 
+See [BUILDING.md](BUILDING.md) for local version selection, packaging and deployment.
+
 The phone shows **Portlight Dev** as a separate launcher entry with its own settings. Select a test vault in Portlight Dev to keep test edits out of your daily vault.
 
 ## Logging

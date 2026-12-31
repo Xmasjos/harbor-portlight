@@ -1,0 +1,10 @@
+workflow: TrunkBased/preview1
+tag-prefix: '^v'
+commit-message-incrementing: Enabled
+major-version-bump-message: '\A[a-z]+(?:\([^)]+\))?!: |(?m:^BREAKING[ -]CHANGE: )'
+minor-version-bump-message: '\Afeat(?:\([^)]+\))?: '
+patch-version-bump-message: '\Afix(?:\([^)]+\))?: '
+no-bump-message: '(?!)'
+branches:
+  main:
+    increment: None

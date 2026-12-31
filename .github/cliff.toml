@@ -1,0 +1,21 @@
+[changelog]
+header = "# Portlight changelog\n\n"
+body = """
+{% for commit in commits -%}
+- {% if commit.breaking %}Breaking change{% else %}{{ commit.group }}{% endif %}: {{ commit.message | upper_first }} ({{ commit.id | truncate(length=7, end="") }})
+{% endfor -%}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+commit_parsers = [
+    { message = '^feat', group = "Feature" },
+    { message = '^fix', group = "Fix" },
+    { message = '^perf', group = "Performance" },
+    { message = '.*', group = "Other" },
+]
+# The explicit Git range controls the changelog. Ignore both build and version tags.
+tag_pattern = '^$'
+sort_commits = "newest"

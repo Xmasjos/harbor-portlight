@@ -15,6 +15,23 @@ TARGET = harbour-portlight
 isEmpty(PORTLIGHT_APPLICATION_ID): PORTLIGHT_APPLICATION_ID = $$TARGET
 DEFINES += PORTLIGHT_APPLICATION_ID=\\\"$$PORTLIGHT_APPLICATION_ID\\\"
 
+isEmpty(PORTLIGHT_BUILD_VERSION): PORTLIGHT_BUILD_VERSION = $$(PORTLIGHT_BUILD_VERSION)
+isEmpty(PORTLIGHT_BUILD_VERSION):exists($$PWD/../.git) {
+    GITVERSION_COMMAND =
+    system(command -v gitversion >/dev/null 2>&1): GITVERSION_COMMAND = gitversion
+    isEmpty(GITVERSION_COMMAND):system(command -v dotnet-gitversion >/dev/null 2>&1): GITVERSION_COMMAND = dotnet-gitversion
+    !isEmpty(GITVERSION_COMMAND) {
+        PORTLIGHT_BUILD_VERSION = $$system($$GITVERSION_COMMAND $$system_quote($$PWD/..) -output json -showvariable MajorMinorPatch -nocache 2>/dev/null, lines)
+        !contains(PORTLIGHT_BUILD_VERSION, ^[0-9]+[.][0-9]+[.][0-9]+$) {
+            warning(GitVersion could not calculate the local version; using local)
+            PORTLIGHT_BUILD_VERSION =
+        }
+    }
+}
+isEmpty(PORTLIGHT_BUILD_VERSION): PORTLIGHT_BUILD_VERSION = local
+!contains(PORTLIGHT_BUILD_VERSION, ^[0-9A-Za-z][0-9A-Za-z._+-]*$): error(Invalid PORTLIGHT_BUILD_VERSION)
+DEFINES += PORTLIGHT_BUILD_VERSION=\\\"$$PORTLIGHT_BUILD_VERSION\\\"
+
 CONFIG += sailfishapp
 
 INCLUDEPATH += ../md4c/src
@@ -72,9 +89,11 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 
 licenses.files = \
     $$PWD/../THIRD-PARTY-NOTICES.md \
-    $$PWD/../md4c/LICENSE.md
-licenses.path = /usr/share/$$TARGET/licenses
-INSTALLS += licenses
+    $$PWD/../LICENSE
+licenses.path = /usr/share/$$PORTLIGHT_APPLICATION_ID/licenses
+md4cLicense.files = $$PWD/../md4c/LICENSE.md
+md4cLicense.path = $$licenses.path/md4c
+INSTALLS += licenses md4cLicense
 
 # to disable building translations every time, comment out the
 # following CONFIG line
