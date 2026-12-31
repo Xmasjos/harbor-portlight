@@ -72,9 +72,11 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 
 licenses.files = \
     $$PWD/../THIRD-PARTY-NOTICES.md \
-    $$PWD/../md4c/LICENSE.md
+    $$PWD/../LICENSE
 licenses.path = /usr/share/$$TARGET/licenses
-INSTALLS += licenses
+md4cLicense.files = $$PWD/../md4c/LICENSE.md
+md4cLicense.path = $$licenses.path/md4c
+INSTALLS += licenses md4cLicense
 
 # to disable building translations every time, comment out the
 # following CONFIG line

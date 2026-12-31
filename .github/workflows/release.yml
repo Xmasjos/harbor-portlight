@@ -1,0 +1,71 @@
+name: Release Sailfish RPM
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build production RPM
+        env:
+          SDK_VERSION: 4.4.0.68
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          docker run --rm --privileged \
+            -v "$PWD:/share" \
+            -e SDK_VERSION -e BUILD_NUMBER \
+            coderus/sailfishos-platform-sdk:"$SDK_VERSION" \
+            /bin/bash -euo pipefail -c '
+              mkdir -p /home/mersdk/portlight-build
+              cp -a /share/harbour-portlight /share/md4c /share/THIRD-PARTY-NOTICES.md /share/LICENSE /home/mersdk/portlight-build/
+              cd /home/mersdk/portlight-build/harbour-portlight
+              # Keep the spec version while making CI packages upgradeable.
+              sed -i "s/^\(Release:[[:space:]]*[^[:space:]]*\).*/\1.$BUILD_NUMBER/" rpm/harbour-portlight.spec
+              mb2 -t "SailfishOS-$SDK_VERSION-aarch64" -s rpm/harbour-portlight.spec --no-fix-version build
+              find RPMS -maxdepth 1 -type f -name "harbour-portlight-*.aarch64.rpm" ! -name "*debuginfo*" ! -name "*debugsource*" -exec cp {} /share/output/ \;
+              test "$(find /share/output -maxdepth 1 -name "*.rpm" | wc -l)" -eq 1
+            '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sailfish-rpm
+          path: output/*.rpm
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sailfish-rpm
+          path: output
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="main-$COMMIT_SHA"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" output/*.rpm --clobber
+          else
+            gh release create "$tag" output/*.rpm --target "$COMMIT_SHA" \
+              --title "Main build ${COMMIT_SHA:0:12}" \
+              --notes "Automated production build for commit $COMMIT_SHA."
+          fi
