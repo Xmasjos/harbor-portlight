@@ -46,6 +46,9 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ github.sha }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -67,6 +70,14 @@ jobs:
           test "${#assets[@]}" -eq 1
           asset_name="$(basename "${assets[0]}")"
           if release=$(gh release view "$tag" --json isDraft,assets); then
+            # GitHub can leave an empty starter asset after a failed upload.
+            starter_url=$(jq -r --arg name "$asset_name" '.assets[] | select(.name == $name and .state == "starter" and .size == 0) | .apiUrl' <<< "$release")
+            if [[ -n "$starter_url" ]]; then
+              asset_id=${starter_url##*/}
+              [[ "$asset_id" =~ ^[0-9]+$ ]]
+              gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset_id"
+              release=$(gh release view "$tag" --json isDraft,assets)
+            fi
             if jq -e --arg name "$asset_name" '.assets | any(.name == $name and .state != "uploaded")' <<< "$release" >/dev/null; then
               echo "Existing asset $asset_name is not fully uploaded; inspect the release before retrying." >&2
               exit 1
