@@ -45,6 +45,8 @@ public:
     Q_INVOKABLE QString editorText(int start, int length) const;
     Q_INVOKABLE int editorPosition(int sourcePosition) const;
     Q_INVOKABLE int sourcePosition(int start, int length, int editorPosition) const;
+    Q_INVOKABLE QString previewImageUrl(const QString &destination, bool wikiEmbed,
+                                        bool loadRemoteImages) const;
     Q_INVOKABLE void observeEditor(QObject *quickDocument, QObject *textEdit, QObject *input);
     Q_INVOKABLE int applyEditorText(int start, int length, const QString &text);
     Q_INVOKABLE bool replaceSelection(QObject *quickDocument, int start, int end,

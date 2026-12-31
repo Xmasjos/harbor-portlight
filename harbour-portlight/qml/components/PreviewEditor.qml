@@ -7,6 +7,7 @@ Item {
 
     property var document
     property bool showToolbar: true
+    property bool loadRemoteImages: true
     property bool pageActive: true
     property int initialSourcePosition: -1
     property int activeRegionId: -1
@@ -210,28 +211,65 @@ Item {
                 + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
     }
 
-    function renderChildren(nodes, parentType, listDepth, strikeTaskText) {
+    function imageLabel(nodes) {
         var result = ""
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i]
-            var content = renderNode(node, parentType, listDepth, strikeTaskText && node.type === "paragraph")
+            if (node.type === "text")
+                result += node.text
+            else if (node.type === "softBreak" || node.type === "hardBreak")
+                result += " "
+            else
+                result += imageLabel(node.children || [])
+        }
+        return result
+    }
+
+    function renderImage(node, images, listDepth) {
+        var attributes = node.attributes
+        var wikiEmbed = !!attributes.wikiEmbed
+        var destination = attributes.destination
+        var label = imageLabel(node.children || []).trim()
+        var size = /^(\d+)(?:x(\d+))?$/.exec(attributes.sizeHint || "")
+        if (wikiEmbed && !label)
+            label = attributes.sizeHint && !size ? attributes.sizeHint
+                   : destination.substring(destination.lastIndexOf("/") + 1)
+        var index = images.length
+        images.push({
+            url: document.previewImageUrl(destination, wikiEmbed, loadRemoteImages),
+            label: label,
+            width: size ? Number(size[1]) : 0,
+            height: size ? Number(size[2]) || 0 : 0,
+            listDepth: listDepth
+        })
+        return "<portlight-image-" + index + ">"
+    }
+
+    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText) {
+        var result = ""
+        for (var i = 0; i < nodes.length; ++i) {
+            var node = nodes[i]
+            var content = renderNode(node, parentType, listDepth, images,
+                                     strikeTaskText && node.type === "paragraph")
             result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
         }
         return result
     }
 
-    function renderNode(node, parentType, listDepth, strikeParagraph) {
+    function renderNode(node, parentType, listDepth, images, strikeParagraph) {
         if (node.type === "text")
             return escapeHtml(node.text)
         if (node.type === "hardBreak" || node.type === "softBreak")
             return "<br/>"
         if (node.type === "thematicBreak")
             return "<hr/>"
+        if (node.type === "image")
+            return renderImage(node, images, listDepth)
 
         var attributes = node.attributes || {}
         var isTask = node.type === "listItem" && attributes.task
         var isList = node.type === "orderedList" || node.type === "unorderedList"
-        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0),
+        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), images,
                                      isTask && attributes.checked)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
@@ -439,6 +477,15 @@ Item {
             id: row
             property var region: modelData
             property bool editing: preview.activeRegionId === region.id
+            property int imageRevision: 0
+            readonly property var content: {
+                // Re-resolve relative paths if the note is renamed or saved as a copy.
+                if (!preview.document.relativePath)
+                    return { markup: "", images: [] }
+                var images = []
+                var markup = preview.renderChildren(region.children, "", 0, images)
+                return { markup: markup, images: images }
+            }
             width: ListView.view.width
             height: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
 
@@ -447,7 +494,35 @@ Item {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: !row.editing
-                text: preview.renderChildren(row.region.children, "", 0)
+                text: {
+                    // Repeater.itemAt() itself has no change notification.
+                    var revision = row.imageRevision
+                    var availableWidth = width
+                    var images = row.content.images
+                    return row.content.markup.replace(/<portlight-image-(\d+)>/g, function(tag, index) {
+                        var entry = images[Number(index)]
+                        var image = imageLoader.itemAt(Number(index))
+                        if (image && image.status === Image.Ready && image.implicitWidth > 0) {
+                            // Qt's rich text layout indents each list level by 40 pixels.
+                            var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
+                            var scale = Math.min(1, maxWidth / image.implicitWidth,
+                                                 (entry.width || maxWidth) / image.implicitWidth)
+                            if (entry.height && image.implicitHeight > 0)
+                                scale = Math.min(scale, entry.height / image.implicitHeight)
+                            var imageWidth = Math.max(1, Math.floor(image.implicitWidth * scale))
+                            var imageHeight = Math.max(1, Math.round(image.implicitHeight * scale))
+                            var url = preview.escapeHtml(entry.url).replace(/'/g, "&#39;")
+                            return "<img src='" + url + "' width='" + imageWidth
+                                    + "' height='" + imageHeight + "'/>"
+                        }
+                        var label = entry.label
+                        if (!label)
+                            label = image && image.status === Image.Loading
+                                    ? qsTr("Loading image…") : qsTr("Image unavailable")
+                        return "<a href='preview-image:' style='text-decoration:none;color:"
+                                + Theme.secondaryColor + "'>" + preview.escapeHtml(label) + "</a>"
+                    })
+                }
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 readOnly: true
@@ -466,10 +541,22 @@ Item {
                             var children = row.region.children
                             var preformatted = children.length === 1 && children[0].type === "codeBlock"
                             var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
-                                    row.region.sourceLength, rendered.getText(0, position), preformatted)
+                                    row.region.sourceLength, rendered.textDocument, position, preformatted)
                             preview.selectRegion(row.region, anchor)
                         }
                     }
+                }
+            }
+
+            Repeater {
+                id: imageLoader
+                model: row.content.images
+                onItemAdded: ++row.imageRevision
+                onItemRemoved: ++row.imageRevision
+                delegate: Image {
+                    visible: false
+                    asynchronous: true
+                    source: modelData.url
                 }
             }
 

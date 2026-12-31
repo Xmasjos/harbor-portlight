@@ -8,11 +8,30 @@
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QQuickTextDocument>
+#include <QRegularExpression>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTimer>
+#include <QUrl>
 
 namespace {
+QString decodeImageDestination(const QString &destination)
+{
+    static const QRegularExpression entity(
+        QStringLiteral("&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);"));
+    QString result;
+    int start = 0;
+    auto matches = entity.globalMatch(destination);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        result += destination.mid(start, match.capturedStart() - start);
+        result += QTextDocumentFragment::fromHtml(match.captured()).toPlainText();
+        start = match.capturedEnd();
+    }
+    return start == 0 ? destination : result + destination.mid(start);
+}
+
 QString editorProjection(QString source)
 {
     source.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
@@ -97,6 +116,31 @@ MarkdownDocument::~MarkdownDocument()
 QString MarkdownDocument::fileName() const
 {
     return QFileInfo(m_relativePath).fileName();
+}
+
+QString MarkdownDocument::previewImageUrl(const QString &destination, bool wikiEmbed,
+                                          bool loadRemoteImages) const
+{
+    const QUrl url(wikiEmbed ? destination : decodeImageDestination(destination));
+    if (!url.scheme().isEmpty()) {
+        return !wikiEmbed && loadRemoteImages && url.isValid() && !url.host().isEmpty()
+                && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"))
+                ? url.toString(QUrl::FullyEncoded) : QString();
+    }
+
+    const QString path = wikiEmbed ? destination : url.path();
+    if (m_vaultPath.isEmpty() || path.isEmpty() || !url.authority().isEmpty()
+            || QDir::isAbsolutePath(path) || path.startsWith(QLatin1Char('\\')))
+        return QString();
+
+    const VaultStore store(m_vaultPath);
+    const QString folder = QFileInfo(m_relativePath).path();
+    const QString nearby = store.imageUrl(folder + QLatin1Char('/') + path);
+    if (!nearby.isEmpty() || path.startsWith(QStringLiteral("./"))
+            || path.startsWith(QStringLiteral("../")))
+        return nearby;
+
+    return store.resolveImageUrl(path, wikiEmbed && !path.contains(QLatin1Char('/')));
 }
 
 void MarkdownDocument::open(const QString &vaultPath, const QString &relativePath)

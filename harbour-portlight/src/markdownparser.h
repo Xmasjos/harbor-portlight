@@ -21,7 +21,7 @@ public:
     QString errorString() const;
     bool isParsing() const { return m_parsing; }
     Q_INVOKABLE void reparse();
-    Q_INVOKABLE int sourcePositionForPreview(int start, int length, const QString &beforeTap,
+    Q_INVOKABLE int sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted = false) const;
 
 signals:

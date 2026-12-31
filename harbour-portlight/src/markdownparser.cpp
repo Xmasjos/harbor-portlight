@@ -1,10 +1,16 @@
 #include "markdownparser.h"
+#include "vaultfileutils.h"
 
 #include <md4c.h>
 #include <QByteArray>
 #include <QFutureWatcher>
+#include <QQuickTextDocument>
+#include <QRegularExpression>
 #include <QSet>
 #include <QString>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QVector>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -28,6 +34,7 @@ struct ParseState
     QByteArray utf8;
     int byteOffset = 0;
     int sourceOffset = 0;
+    int imageDepth = 0;
     QVector<int> *previewOffsets = nullptr;
     QVector<int> *codeOffsets = nullptr;
 
@@ -143,6 +150,8 @@ int enterSpan(MD_SPANTYPE type, void *detail, void *userdata)
         node.attributes.insert(QStringLiteral("destination"), attributeText(static_cast<MD_SPAN_A_DETAIL *>(detail)->href));
     else if (type == MD_SPAN_IMG)
         node.attributes.insert(QStringLiteral("destination"), attributeText(static_cast<MD_SPAN_IMG_DETAIL *>(detail)->src));
+    if (type == MD_SPAN_IMG)
+        ++state->imageDepth;
     state->stack.append(node);
     return 0;
 }
@@ -165,9 +174,68 @@ int leaveBlock(MD_BLOCKTYPE, void *, void *userdata)
     return finishNode(userdata);
 }
 
-int leaveSpan(MD_SPANTYPE, void *, void *userdata)
+int leaveSpan(MD_SPANTYPE type, void *, void *userdata)
 {
+    if (type == MD_SPAN_IMG)
+        --static_cast<ParseState *>(userdata)->imageDepth;
     return finishNode(userdata);
+}
+
+void appendText(ParseState &state, const char *text, int size, const QString &decoded,
+                MD_TEXTTYPE type)
+{
+    if (decoded.isEmpty())
+        return;
+    if (type != MD_TEXT_NULLCHAR && state.imageDepth == 0) {
+        state.recordPreviewText(text, size, decoded,
+                                type == MD_TEXT_CODE && state.stack.last().type == QLatin1String("codeBlock"));
+    }
+
+    QVector<Node> &children = state.stack.last().children;
+    if (!children.isEmpty() && children.last().type == QLatin1String("text")) {
+        children.last().text += decoded;
+    } else {
+        Node node;
+        node.type = QStringLiteral("text");
+        node.text = decoded;
+        children.append(node);
+    }
+}
+
+void appendNormalText(ParseState &state, const char *text, int size, const QString &decoded)
+{
+    if (state.imageDepth > 0 || !decoded.contains(QStringLiteral("![["))) {
+        appendText(state, text, size, decoded, MD_TEXT_NORMAL);
+        return;
+    }
+
+    // Work on md4c's normal text runs so code and escaped embed markers stay literal.
+    static const QRegularExpression embed(
+        QStringLiteral(R"(!\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?\]\])"));
+    auto matches = embed.globalMatch(decoded);
+    int previous = 0;
+    int bytePosition = 0;
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        const QString destination = match.captured(1).trimmed();
+        if (!VaultFileUtils::isImageFile(QFileInfo(destination)))
+            continue;
+
+        const QString leading = decoded.mid(previous, match.capturedStart() - previous);
+        const int leadingBytes = leading.toUtf8().size();
+        appendText(state, text + bytePosition, leadingBytes, leading, MD_TEXT_NORMAL);
+
+        Node image;
+        image.type = QStringLiteral("image");
+        image.attributes.insert(QStringLiteral("wikiEmbed"), true);
+        image.attributes.insert(QStringLiteral("destination"), destination);
+        image.attributes.insert(QStringLiteral("sizeHint"), match.captured(2).trimmed());
+        state.stack.last().children.append(image);
+
+        previous = match.capturedEnd();
+        bytePosition += leadingBytes + match.captured().toUtf8().size();
+    }
+    appendText(state, text + bytePosition, size - bytePosition, decoded.mid(previous), MD_TEXT_NORMAL);
 }
 
 int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *userdata)
@@ -176,24 +244,16 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
     if (state->stack.isEmpty())
         return 1;
     Node node;
-    if (type == MD_TEXT_SOFTBR)
-        node.type = QStringLiteral("softBreak");
-    else if (type == MD_TEXT_BR)
-        node.type = QStringLiteral("hardBreak");
-    else {
-        node.type = QStringLiteral("text");
-        node.text = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
-                                             : QString::fromUtf8(text, int(size));
-        if (type != MD_TEXT_NULLCHAR)
-            state->recordPreviewText(text, int(size), node.text,
-                                     type == MD_TEXT_CODE && state->stack.last().type == QLatin1String("codeBlock"));
-    }
-    QVector<Node> &children = state->stack.last().children;
-    if (node.type == QStringLiteral("text") && !children.isEmpty()
-            && children.last().type == QStringLiteral("text")) {
-        children.last().text += node.text;
+    if (type == MD_TEXT_SOFTBR || type == MD_TEXT_BR) {
+        node.type = type == MD_TEXT_SOFTBR ? QStringLiteral("softBreak") : QStringLiteral("hardBreak");
+        state->stack.last().children.append(node);
     } else {
-        children.append(node);
+        const QString decoded = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
+                                                       : QString::fromUtf8(text, int(size));
+        if (type == MD_TEXT_NORMAL)
+            appendNormalText(*state, text, int(size), decoded);
+        else
+            appendText(*state, text, int(size), decoded, type);
     }
     return 0;
 }
@@ -365,9 +425,35 @@ QString MarkdownParser::source() const { return m_source; }
 MarkdownAst *MarkdownParser::root() const { return m_root; }
 QString MarkdownParser::errorString() const { return m_errorString; }
 
-int MarkdownParser::sourcePositionForPreview(int start, int length, const QString &beforeTap,
+int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted) const
 {
+    const auto quick = qobject_cast<QQuickTextDocument *>(quickDocument);
+    if (!quick)
+        return start;
+
+    QTextDocument *document = quick->textDocument();
+    QString beforeTap;
+    if (preformatted) {
+        QTextCursor cursor(document);
+        cursor.setPosition(position, QTextCursor::KeepAnchor);
+        beforeTap = cursor.selectedText();
+    } else {
+        // Image placeholders and their fallback labels have no visible source text.
+        for (auto block = document->begin(); block.isValid() && block.position() < position;
+             block = block.next()) {
+            if (block.position() > 0)
+                beforeTap += QLatin1Char('\n');
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto fragment = it.fragment();
+                if (fragment.position() >= position)
+                    break;
+                if (fragment.charFormat().anchorHref() != QLatin1String("preview-image:"))
+                    beforeTap += fragment.text().left(position - fragment.position());
+            }
+        }
+    }
+
     if (preformatted) {
         const auto firstCode = std::lower_bound(m_codeOffsets.cbegin(), m_codeOffsets.cend(), start);
         const auto endCode = std::lower_bound(firstCode, m_codeOffsets.cend(), start + length);

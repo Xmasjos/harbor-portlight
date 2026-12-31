@@ -235,6 +235,7 @@ Page {
             document: noteDocument
             initialSourcePosition: notePage.editorPosition
             showToolbar: appWindow.showEditingToolbar
+            loadRemoteImages: appWindow.loadRemoteImages
             pageActive: notePage.status === PageStatus.Active
             onSourceEditorRequested: notePage.switchEditor()
         }

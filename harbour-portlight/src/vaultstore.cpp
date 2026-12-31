@@ -29,17 +29,6 @@ bool isValidFolderDestination(const QString &source, const QString &destination)
             && !QFileInfo::exists(destination);
 }
 
-bool isImageFile(const QFileInfo &file)
-{
-    static const QStringList imageExtensions = {
-        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
-        QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp"),
-        QStringLiteral("svg"), QStringLiteral("heic"), QStringLiteral("tif"),
-        QStringLiteral("tiff")
-    };
-    return imageExtensions.contains(file.suffix().toLower());
-}
-
 QString resolveSafeNotePath(const QString &vaultPath, const QString &relativePath)
 {
     const QString cleanedPath = QDir::cleanPath(relativePath);
@@ -194,7 +183,7 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
     const QMimeDatabase mimeDatabase;
     for (const QFileInfo &entry : files) {
         const bool textNote = VaultFileUtils::isTextNote(entry, mimeDatabase);
-        const bool image = isImageFile(entry);
+        const bool image = VaultFileUtils::isImageFile(entry);
         entries.append(QVariantMap{
             {QStringLiteral("type"), textNote ? QStringLiteral("note")
                                               : image ? QStringLiteral("image")
@@ -244,7 +233,7 @@ QString VaultStore::imageUrl(const QString &relativePath) const
     const QString path = resolveSafeNotePath(m_vaultPath, relativePath);
     const QFileInfo file(path);
     return !path.isEmpty() && file.isFile() && file.isReadable()
-            ? QUrl::fromLocalFile(path).toString() : QString();
+            ? QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded) : QString();
 }
 
 QString VaultStore::resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const
@@ -257,6 +246,7 @@ QString VaultStore::resolveImageUrl(const QString &relativePath, bool allowFilen
     if (fileName.isEmpty()) return QString();
 
     const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
+    if (root.isEmpty()) return QString();
     QDirIterator it(root, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     QString match;
     while (it.hasNext()) {
@@ -280,7 +270,7 @@ QVariantMap VaultStore::importImage(const QString &sourcePath,
     const QString source = sourceInfo.canonicalFilePath();
     const QFileInfo sourceFile(source);
     if (root.isEmpty() || source.isEmpty() || !sourceFile.isFile()
-            || !sourceFile.isReadable() || !isImageFile(sourceFile)) {
+            || !sourceFile.isReadable() || !VaultFileUtils::isImageFile(sourceFile)) {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error"), QStringLiteral("Selected file is not a readable image")}};
     }

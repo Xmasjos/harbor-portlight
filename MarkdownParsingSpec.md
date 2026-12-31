@@ -27,7 +27,7 @@ The parser owns the root and the root owns its regions through QObject parenting
 
 ## Parsing and ranges
 
-The adapter uses md4c's block, span and text callbacks to build the semantic tree. It enables `MD_FLAG_STRIKETHROUGH` and `MD_FLAG_TASKLISTS`. Adjacent text callbacks are combined. Link destinations, heading levels, list task state, ordered-list starts and code languages are retained where available.
+The adapter uses md4c's block, span and text callbacks to build the semantic tree. It enables `MD_FLAG_STRIKETHROUGH` and `MD_FLAG_TASKLISTS`. Adjacent text callbacks are combined. Link and image destinations, heading levels, list task state, ordered-list starts and code languages are retained where available. Obsidian image embeds in normal text runs also produce image nodes.
 
 The parser first parses the full source. It proposes region boundaries at blank lines, parses candidates and extends them until their nodes match the next nodes in the full parse. A bounded amount of extra parsing is allowed. If matching fails or the budget is exceeded, the parser uses a single document-sized region.
 
@@ -46,7 +46,7 @@ var nodes = region.children
 
 The root exposes region objects. Reading a region's `children` converts its value nodes into QML-compatible maps and lists. These values are snapshots. A region emits `childrenChanged` when its semantic tree changes.
 
-`PreviewEditor` traverses the semantic nodes and generates a formatted, read-only view. Text leaves are escaped before insertion into the generated markup.
+`PreviewEditor` traverses the semantic nodes and generates a formatted, read-only view. Text leaves are escaped before insertion into the generated markup. The document resolves image URLs against its own vault and note path. Image labels and inline image objects are ignored when mapping a tap on surrounding rendered text back to the source.
 
 Tapping a displayed region mounts a native text area for its raw Markdown. Committed changes update the underlying source slice without rebinding the field. The preview refreshes after editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. The `finishOnKeyboardHide` property lets both keyboard-dismissal variants be tested on-device. Manual save and autosave share the same document session.
 
