@@ -304,15 +304,28 @@ Item {
             end = toolbarSelection.end
         }
 
-        if (command === "bold" || command === "italic" || command === "strike") {
+        if (command === "bold" || command === "italic" || command === "strike" || command === "inlineCode") {
             var marker = "*"
             if (command === "bold")
                 marker = "**"
             else if (command === "strike")
                 marker = "~~"
             var selected = draft.substring(start, end)
+            var padding = 0
+            if (command === "inlineCode") {
+                var runs = selected.match(/`+/g) || []
+                marker = "`"
+                for (var r = 0; r < runs.length; ++r) {
+                    while (marker.length <= runs[r].length)
+                        marker += "`"
+                }
+                if (selected.length && (selected.charAt(0) === "`" || selected.charAt(selected.length - 1) === "`")) {
+                    selected = " " + selected + " "
+                    padding = 1
+                }
+            }
             activeInput.replaceRange(start, end, marker + selected + marker,
-                         start + marker.length, end + marker.length)
+                         start + marker.length + padding, end + marker.length + padding)
             return
         }
 
@@ -334,7 +347,24 @@ Item {
             lineEnd = draft.length
         var lines = draft.substring(lineStart, lineEnd).split("\n")
         var originalLength = lineEnd - lineStart
-        if (/^heading[1-6]$/.test(command)) {
+        if (command === "codeBlock") {
+            var content = lines.join("\n")
+            var fences = content.match(/`+/g) || []
+            var fence = "```"
+            for (var f = 0; f < fences.length; ++f) {
+                while (fence.length <= fences[f].length)
+                    fence += "`"
+            }
+            var wrapped = fence + "\n" + content + "\n" + fence
+            activeInput.replaceRange(lineStart, lineEnd, wrapped,
+                                     lineStart + fence.length + 1,
+                                     lineStart + fence.length + 1 + content.length)
+            return
+        } else if (command === "quote") {
+            var unquote = lines.every(function(line) { return /^ {0,3}>/.test(line) })
+            for (var q = 0; q < lines.length; ++q)
+                lines[q] = unquote ? lines[q].replace(/^( {0,3})> ?/, "$1") : "> " + lines[q]
+        } else if (/^heading[1-6]$/.test(command)) {
             lineEnd = draft.indexOf("\n", lineStart)
             if (lineEnd < 0)
                 lineEnd = draft.length
