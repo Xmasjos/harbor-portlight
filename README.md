@@ -60,9 +60,7 @@ Open `harbour-portlight/harbour-portlight-dev.pro` as a separate project in Sail
 
 The regular project uses `harbour-portlight.pro` and `rpm/harbour-portlight.spec`. Each project builds one app package and has its own build directory.
 
-### Automatic releases
-
-Each push to `main` builds the regular app as an aarch64 RPM using the Sailfish OS 4.4.0.68 SDK container and publishes it as a GitHub release tagged with the commit SHA. The workflow initializes the md4c submodule and appends the workflow run number to the RPM release field so successive builds can be upgraded. It requires GitHub Actions to be enabled and the workflow token to have permission to write repository contents. A failed build does not publish a release; rerun the workflow to retry it.
+See [BUILDING.md](BUILDING.md) for local version selection, packaging and deployment.
 
 The phone shows **Portlight Dev** as a separate launcher entry with its own settings. Select a test vault in Portlight Dev to keep test edits out of your daily vault.
 

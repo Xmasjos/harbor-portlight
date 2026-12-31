@@ -1,7 +1,7 @@
 Name:       harbour-portlight
 
 Summary:    Portlight
-Version:    0.1
+Version:    0.1.0
 Release:    4
 License:    MIT
 URL:        http://example.org/

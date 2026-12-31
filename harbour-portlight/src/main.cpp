@@ -17,6 +17,7 @@ Q_LOGGING_CATEGORY(lcApplication, "portlight.app")
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
+    app->setApplicationVersion(QStringLiteral(PORTLIGHT_BUILD_VERSION));
     if (!qEnvironmentVariableIsSet("QT_LOGGING_RULES")
             && !qEnvironmentVariableIsSet("QT_LOGGING_CONF")) {
 #ifdef QT_NO_DEBUG
@@ -37,6 +38,8 @@ int main(int argc, char *argv[])
     VaultBackend vault;
 
     view->rootContext()->setContextProperty(QStringLiteral("vault"), &vault);
+    view->rootContext()->setContextProperty(QStringLiteral("portlightBuildVersion"),
+                                            app->applicationVersion());
     const QString settingsPath = QStringLiteral("/apps/") + QStringLiteral(PORTLIGHT_APPLICATION_ID);
     view->rootContext()->setContextProperty(QStringLiteral("portlightSettingsPath"), settingsPath);
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-portlight.qml")));
