@@ -1,11 +1,14 @@
 #include "vaultbackend.h"
 
 #include "vaultsearch.h"
+#include "vaultindex.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLoggingCategory>
+#include <QQmlEngine>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
 Q_LOGGING_CATEGORY(lcVault, "portlight.vault")
@@ -34,12 +37,60 @@ bool VaultBackend::setVaultPath(const QString &path)
         qCWarning(lcVault) << "Rejected inaccessible vault directory";
         return false;
     }
-    if (m_store.vaultPath() == canonicalPath) return true;
+    const QString previousPath = m_store.vaultPath();
+    indexForVault(canonicalPath);
+    if (previousPath == canonicalPath) return true;
     m_store.setVaultPath(canonicalPath);
+    QTimer::singleShot(0, this, [this, previousPath]() {
+        if (previousPath != m_store.vaultPath())
+            m_watchController.discardVault(previousPath);
+        discardUnusedIndex(previousPath);
+    });
     qCDebug(lcVault) << "Vault directory changed";
     emit vaultPathChanged();
     emit folderChanged();
     return true;
+}
+
+VaultIndex *VaultBackend::indexForVault(const QString &path)
+{
+    VaultIndex *index = m_indexes.value(path);
+    if (!index) {
+        index = new VaultIndex(path, this);
+        QQmlEngine::setObjectOwnership(index, QQmlEngine::CppOwnership);
+        m_indexes.insert(path, index);
+    }
+    return index;
+}
+
+QObject *VaultBackend::acquireIndex(const QString &path)
+{
+    const QString canonical = QFileInfo(path).canonicalFilePath();
+    if (canonical.isEmpty() || !QFileInfo(canonical).isDir())
+        return nullptr;
+    VaultIndex *index = indexForVault(canonical);
+    ++m_indexUsers[index];
+    return index;
+}
+
+void VaultBackend::releaseIndex(QObject *object)
+{
+    VaultIndex *index = qobject_cast<VaultIndex *>(object);
+    if (!index || !m_indexUsers.contains(index))
+        return;
+    if (--m_indexUsers[index] > 0)
+        return;
+    m_indexUsers.remove(index);
+    discardUnusedIndex(index->vaultPath());
+}
+
+void VaultBackend::discardUnusedIndex(const QString &path)
+{
+    VaultIndex *index = m_indexes.value(path);
+    if (!index || path == m_store.vaultPath() || m_indexUsers.contains(index))
+        return;
+    m_indexes.remove(path);
+    index->deleteLater();
 }
 
 void VaultBackend::watchFolder(const QString &relativeFolder)
@@ -102,7 +153,13 @@ QString VaultBackend::imageUrl(const QString &relativePath) const
 
 QString VaultBackend::resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const
 {
-    return m_store.resolveImageUrl(relativePath, allowFilenameSearch);
+    const QString exact = m_store.imageUrl(relativePath);
+    if (!exact.isEmpty() || !allowFilenameSearch)
+        return exact;
+    VaultIndex *index = m_indexes.value(m_store.vaultPath());
+    if (!index)
+        return QString();
+    return m_store.imageUrl(index->uniqueFile(QFileInfo(relativePath).fileName()));
 }
 
 QVariantMap VaultBackend::importImage(const QString &sourcePath,

@@ -42,12 +42,14 @@ SOURCES += src/main.cpp \
     src/markdownDocument.cpp \
     src/markdownFileWorker.cpp \
     src/vaultbackend.cpp \
+    src/vaultindex.cpp \
     src/vaultsearch.cpp \
     src/vaultstore.cpp \
     src/vaultwatchcontroller.cpp \
     ../md4c/src/md4c.c
 
 HEADERS += src/vaultbackend.h \
+    src/vaultindex.h \
     src/markdownast.h \
     src/markdownparser.h \
     src/markdownDocument.h \

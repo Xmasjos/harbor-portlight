@@ -46,7 +46,7 @@ var nodes = region.children
 
 The root exposes region objects. Reading a region's `children` converts its value nodes into QML-compatible maps and lists. These values are snapshots. A region emits `childrenChanged` when its semantic tree changes.
 
-`PreviewEditor` traverses the semantic nodes and generates a formatted, read-only view. Text leaves are escaped before insertion into the generated markup. The document resolves image URLs against its own vault and note path. Image labels and inline image objects are ignored when mapping a tap on surrounding rendered text back to the source.
+`PreviewEditor` traverses the semantic nodes and generates a formatted, read-only view. Text leaves are escaped before insertion into the generated markup. The document resolves image URLs against its own vault and note path. Obsidian image embeds use the vault file index for unique filename or trailing-path matches, and the preview refreshes when the index changes. Image labels and inline image objects are ignored when mapping a tap on surrounding rendered text back to the source.
 
 Tapping a displayed region mounts a native text area for its raw Markdown. Committed changes update the underlying source slice without rebinding the field. The preview refreshes after editing ends. Tapping another region opens it after reconciliation. Tapping below the note or focusing the filename closes the editor. The `finishOnKeyboardHide` property lets both keyboard-dismissal variants be tested on-device. Manual save and autosave share the same document session.
 

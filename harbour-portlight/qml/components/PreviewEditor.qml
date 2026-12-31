@@ -6,6 +6,7 @@ Item {
     id: preview
 
     property var document
+    property var fileIndex
     property bool showToolbar: true
     property bool loadRemoteImages: true
     property bool pageActive: true
@@ -236,7 +237,8 @@ Item {
                    : destination.substring(destination.lastIndexOf("/") + 1)
         var index = images.length
         images.push({
-            url: document.previewImageUrl(destination, wikiEmbed, loadRemoteImages),
+            url: document.previewImageUrl(destination, wikiEmbed, loadRemoteImages, fileIndex),
+            destination: destination,
             label: label,
             width: size ? Number(size[1]) : 0,
             height: size ? Number(size[2]) || 0 : 0,
@@ -482,6 +484,7 @@ Item {
                 // Re-resolve relative paths if the note is renamed or saved as a copy.
                 if (!preview.document.relativePath)
                     return { markup: "", images: [] }
+                var indexRevision = preview.fileIndex ? preview.fileIndex.revision : 0
                 var images = []
                 var markup = preview.renderChildren(region.children, "", 0, images)
                 return { markup: markup, images: images }
@@ -557,6 +560,10 @@ Item {
                     visible: false
                     asynchronous: true
                     source: modelData.url
+                    onStatusChanged: {
+                        if (status === Image.Ready || status === Image.Error)
+                            preview.document.reportImageStatus(modelData.destination, status === Image.Ready)
+                    }
                 }
             }
 

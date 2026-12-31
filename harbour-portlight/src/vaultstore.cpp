@@ -3,7 +3,6 @@
 #include "vaultfileutils.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -234,32 +233,6 @@ QString VaultStore::imageUrl(const QString &relativePath) const
     const QFileInfo file(path);
     return !path.isEmpty() && file.isFile() && file.isReadable()
             ? QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded) : QString();
-}
-
-QString VaultStore::resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const
-{
-    const QString exactMatch = imageUrl(relativePath);
-    if (!exactMatch.isEmpty()) return exactMatch;
-    if (!allowFilenameSearch) return QString();
-
-    const QString fileName = QFileInfo(relativePath).fileName();
-    if (fileName.isEmpty()) return QString();
-
-    const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
-    if (root.isEmpty()) return QString();
-    QDirIterator it(root, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    QString match;
-    while (it.hasNext()) {
-        const QString path = it.next();
-        const QString relative = QDir(root).relativeFilePath(path);
-        if (relative.startsWith(QStringLiteral(".obsidian/"))
-                || QFileInfo(path).fileName() != fileName) {
-            continue;
-        }
-        if (!match.isEmpty()) return QString();
-        match = relative;
-    }
-    return match.isEmpty() ? QString() : imageUrl(match);
 }
 
 QVariantMap VaultStore::importImage(const QString &sourcePath,

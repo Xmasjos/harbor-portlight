@@ -17,7 +17,6 @@ public:
     QVariantMap listVaultEntries(const QString &relativeFolder) const;
     QVariantMap readNote(const QString &relativePath) const;
     QString imageUrl(const QString &relativePath) const;
-    QString resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const;
     QVariantMap importImage(const QString &sourcePath, const QString &relativeFolder) const;
     QVariantMap writeNote(const QString &relativePath, const QString &content,
                           const QString &expectedContent) const;

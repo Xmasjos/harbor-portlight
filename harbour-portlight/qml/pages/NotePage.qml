@@ -8,6 +8,7 @@ Page {
 
     property string noteVault
     property string notePath
+    property var fileIndex: null
     property bool usePreview: true
     property bool focusSourceOnOpen: false
     property string notice: ""
@@ -95,7 +96,11 @@ Page {
         renameIfReady(true)
     }
 
-    Component.onCompleted: noteDocument.open(noteVault, notePath)
+    Component.onCompleted: {
+        fileIndex = vault.acquireIndex(noteVault)
+        noteDocument.open(noteVault, notePath)
+    }
+    Component.onDestruction: vault.releaseIndex(fileIndex)
 
     MarkdownDocument {
         id: noteDocument
@@ -233,6 +238,7 @@ Page {
 
         PreviewEditor {
             document: noteDocument
+            fileIndex: notePage.fileIndex
             initialSourcePosition: notePage.editorPosition
             showToolbar: appWindow.showEditingToolbar
             loadRemoteImages: appWindow.loadRemoteImages

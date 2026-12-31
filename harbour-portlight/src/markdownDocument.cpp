@@ -2,11 +2,13 @@
 
 #include "markdownFileWorker.h"
 #include "vaultstore.h"
+#include "vaultindex.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QLoggingCategory>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
 #include <QTextCursor>
@@ -14,6 +16,8 @@
 #include <QTextDocumentFragment>
 #include <QTimer>
 #include <QUrl>
+
+Q_LOGGING_CATEGORY(lcPreviewImages, "portlight.preview")
 
 namespace {
 QString decodeImageDestination(const QString &destination)
@@ -119,28 +123,75 @@ QString MarkdownDocument::fileName() const
 }
 
 QString MarkdownDocument::previewImageUrl(const QString &destination, bool wikiEmbed,
-                                          bool loadRemoteImages) const
+                                          bool loadRemoteImages, QObject *fileIndex)
 {
     const QUrl url(wikiEmbed ? destination : decodeImageDestination(destination));
     if (!url.scheme().isEmpty()) {
-        return !wikiEmbed && loadRemoteImages && url.isValid() && !url.host().isEmpty()
-                && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"))
-                ? url.toString(QUrl::FullyEncoded) : QString();
+        const bool remote = !wikiEmbed && url.isValid() && !url.host().isEmpty()
+                && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"));
+        if (!remote)
+            reportImageFailure(destination, "Image link has an unsupported or invalid URL");
+        return remote && loadRemoteImages ? url.toString(QUrl::FullyEncoded) : QString();
     }
 
     const QString path = wikiEmbed ? destination : url.path();
     if (m_vaultPath.isEmpty() || path.isEmpty() || !url.authority().isEmpty()
-            || QDir::isAbsolutePath(path) || path.startsWith(QLatin1Char('\\')))
+            || QDir::isAbsolutePath(path) || path.startsWith(QLatin1Char('\\'))) {
+        reportImageFailure(destination, "Image link has an invalid vault path");
         return QString();
+    }
 
     const VaultStore store(m_vaultPath);
     const QString folder = QFileInfo(m_relativePath).path();
+    const bool relative = path.startsWith(QStringLiteral("./"))
+            || path.startsWith(QStringLiteral("../"));
+    if (wikiEmbed && !relative && path.contains(QLatin1Char('/'))) {
+        const QString rootMatch = store.imageUrl(path);
+        if (!rootMatch.isEmpty())
+            return rootMatch;
+    }
     const QString nearby = store.imageUrl(folder + QLatin1Char('/') + path);
-    if (!nearby.isEmpty() || path.startsWith(QStringLiteral("./"))
-            || path.startsWith(QStringLiteral("../")))
+    if (!nearby.isEmpty())
         return nearby;
+    if (relative) {
+        reportImageFailure(destination, "Image link target could not be resolved");
+        return QString();
+    }
 
-    return store.resolveImageUrl(path, wikiEmbed && !path.contains(QLatin1Char('/')));
+    const QString exact = store.imageUrl(path);
+    if (!exact.isEmpty())
+        return exact;
+    const auto index = qobject_cast<VaultIndex *>(fileIndex);
+    if (!index || index->vaultPath() != QFileInfo(m_vaultPath).canonicalFilePath()) {
+        reportImageFailure(destination, "Image link could not be resolved because the vault index is unavailable");
+        return QString();
+    }
+    const QString indexed = index->uniqueFile(path);
+    if (!index->isReady()) {
+        if (index->isIncomplete())
+            reportImageFailure(destination, "Image link could not be resolved because the vault index is incomplete");
+        return QString();
+    }
+    const QString resolved = store.imageUrl(indexed);
+    if (resolved.isEmpty())
+        reportImageFailure(destination, "Image link target could not be resolved");
+    return resolved;
+}
+
+void MarkdownDocument::reportImageStatus(const QString &destination, bool loaded)
+{
+    if (loaded)
+        m_reportedImageFailures.remove(destination);
+    else
+        reportImageFailure(destination, "Image link target could not be loaded");
+}
+
+void MarkdownDocument::reportImageFailure(const QString &destination, const char *reason)
+{
+    if (m_reportedImageFailures.contains(destination))
+        return;
+    m_reportedImageFailures.insert(destination);
+    qCWarning(lcPreviewImages) << reason;
 }
 
 void MarkdownDocument::open(const QString &vaultPath, const QString &relativePath)

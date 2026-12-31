@@ -66,7 +66,7 @@ The phone shows **Portlight Dev** as a separate launcher entry with its own sett
 
 ## Logging
 
-The app uses Qt logging categories: `portlight.app`, `portlight.vault`, and `portlight.storage`. QML diagnostics use the Qt `console` API (`qml` category) and include the originating page in each message. By default, release builds log critical messages only; debug builds log info and more severe messages. Configure categories and message levels before launching the app with `QT_LOGGING_RULES` to override those defaults, for example:
+The app uses Qt logging categories including `portlight.app`, `portlight.vault`, `portlight.storage`, and `portlight.preview`. QML diagnostics use the Qt `console` API (`qml` category) and include the originating page in each message. By default, release builds log critical messages and image-preview warnings; debug builds log info and more severe messages. Configure categories and message levels before launching the app with `QT_LOGGING_RULES` to override those defaults, for example:
 
 ```sh
 export QT_LOGGING_RULES='portlight.*.debug=true;qml.debug=true'
