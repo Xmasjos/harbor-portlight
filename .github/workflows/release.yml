@@ -33,7 +33,7 @@ jobs:
               # Keep the spec version while making CI packages upgradeable.
               sed -i "s/^\(Release:[[:space:]]*[^[:space:]]*\).*/\1.$BUILD_NUMBER/" rpm/harbour-portlight.spec
               mb2 -t "SailfishOS-$SDK_VERSION-aarch64" -s rpm/harbour-portlight.spec --no-fix-version build
-              find RPMS -maxdepth 1 -type f -name "harbour-portlight-*.aarch64.rpm" ! -name "*debuginfo*" ! -name "*debugsource*" -exec cp {} /share/output/ \;
+              find RPMS -maxdepth 1 -type f -name "harbour-portlight-*.aarch64.rpm" ! -name "*debuginfo*" ! -name "*debugsource*" -exec sudo install -m 0644 {} /share/output/ \;
               test "$(find /share/output -maxdepth 1 -name "*.rpm" | wc -l)" -eq 1
             '
 
