@@ -59,6 +59,10 @@ VaultIndex *VaultBackend::indexForVault(const QString &path)
         index = new VaultIndex(path, this);
         QQmlEngine::setObjectOwnership(index, QQmlEngine::CppOwnership);
         m_indexes.insert(path, index);
+        connect(index, &VaultIndex::changed, this, [this, index]() {
+            if (index->vaultPath() == m_store.vaultPath())
+                emit folderChanged();
+        });
     }
     return index;
 }
@@ -113,6 +117,18 @@ QVariantMap VaultBackend::listVaultEntries(const QString &relativeFolder) const
     return m_store.listVaultEntries(relativeFolder);
 }
 
+QVariantMap VaultBackend::listBrowserEntries(const QString &relativeFolder) const
+{
+    return m_store.listVaultEntries(relativeFolder, m_indexes.value(m_store.vaultPath()));
+}
+
+void VaultBackend::refreshIndexParent(const QString &relativePath) const
+{
+    VaultIndex *index = m_indexes.value(m_store.vaultPath());
+    if (index)
+        index->refreshParentOf(relativePath);
+}
+
 void VaultBackend::searchNotesAsync(const QString &query, int requestId)
 {
     const QString vaultPath = m_store.vaultPath();
@@ -165,7 +181,10 @@ QString VaultBackend::resolveImageUrl(const QString &relativePath, bool allowFil
 QVariantMap VaultBackend::importImage(const QString &sourcePath,
                                       const QString &relativeFolder) const
 {
-    return m_store.importImage(sourcePath, relativeFolder);
+    const QVariantMap result = m_store.importImage(sourcePath, relativeFolder);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(result.value(QStringLiteral("path")).toString());
+    return result;
 }
 
 QVariantMap VaultBackend::writeNote(const QString &relativePath, const QString &content,
@@ -176,45 +195,75 @@ QVariantMap VaultBackend::writeNote(const QString &relativePath, const QString &
 
 QVariantMap VaultBackend::createNote(const QString &relativePath, const QString &content) const
 {
-    return m_store.createNote(relativePath, content);
+    const QVariantMap result = m_store.createNote(relativePath, content);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(relativePath);
+    return result;
 }
 
 QVariantMap VaultBackend::createFolder(const QString &relativePath) const
 {
-    return m_store.createFolder(relativePath);
+    const QVariantMap result = m_store.createFolder(relativePath);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(relativePath);
+    return result;
 }
 
 QVariantMap VaultBackend::deleteFolder(const QString &relativePath) const
 {
-    return m_store.deleteFolder(relativePath);
+    const QVariantMap result = m_store.deleteFolder(relativePath);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(relativePath);
+    return result;
 }
 
 QVariantMap VaultBackend::copyFolder(const QString &relativePath, const QString &destinationPath) const
 {
-    return m_store.copyFolder(relativePath, destinationPath);
+    const QVariantMap result = m_store.copyFolder(relativePath, destinationPath);
+    refreshIndexParent(destinationPath);
+    return result;
 }
 
 QVariantMap VaultBackend::moveFolder(const QString &relativePath, const QString &destinationPath) const
 {
-    return m_store.moveFolder(relativePath, destinationPath);
+    const QVariantMap result = m_store.moveFolder(relativePath, destinationPath);
+    if (result.value(QStringLiteral("ok")).toBool()) {
+        refreshIndexParent(relativePath);
+        refreshIndexParent(destinationPath);
+    }
+    return result;
 }
 
 QVariantMap VaultBackend::deleteNote(const QString &relativePath) const
 {
-    return m_store.deleteNote(relativePath);
+    const QVariantMap result = m_store.deleteNote(relativePath);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(relativePath);
+    return result;
 }
 
 QVariantMap VaultBackend::copyNote(const QString &relativePath, const QString &destinationPath) const
 {
-    return m_store.copyNote(relativePath, destinationPath);
+    const QVariantMap result = m_store.copyNote(relativePath, destinationPath);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(destinationPath);
+    return result;
 }
 
 QVariantMap VaultBackend::renameNote(const QString &relativePath, const QString &title) const
 {
-    return m_store.renameNote(relativePath, title);
+    const QVariantMap result = m_store.renameNote(relativePath, title);
+    if (result.value(QStringLiteral("ok")).toBool())
+        refreshIndexParent(relativePath);
+    return result;
 }
 
 QVariantMap VaultBackend::moveNote(const QString &relativePath, const QString &destinationPath) const
 {
-    return m_store.moveNote(relativePath, destinationPath);
+    const QVariantMap result = m_store.moveNote(relativePath, destinationPath);
+    if (result.value(QStringLiteral("ok")).toBool()) {
+        refreshIndexParent(relativePath);
+        refreshIndexParent(destinationPath);
+    }
+    return result;
 }

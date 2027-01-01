@@ -1,6 +1,7 @@
 #include "vaultstore.h"
 
 #include "vaultfileutils.h"
+#include "vaultindex.h"
 
 #include <QDir>
 #include <QFile>
@@ -131,7 +132,7 @@ QString VaultStore::safeFolderPath(const QString &relativePath) const
     return resolveSafeFolderPath(m_vaultPath, relativePath);
 }
 
-QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
+QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder, const VaultIndex *index) const
 {
     const QString cleanedFolder = QDir::cleanPath(relativeFolder);
     if (QDir::isAbsolutePath(relativeFolder) || cleanedFolder == QStringLiteral("..")
@@ -152,21 +153,32 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
     }
 
     QVariantList entries;
-    const QFileInfoList folders = folder.entryInfoList(
-            QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+    QFileInfoList folders;
+    QFileInfoList files;
+    QHash<QString, bool> indexedHasItems;
+    const bool indexed = index && index->vaultPath() == root
+            && index->folderEntries(relativeFolder, folders, files, indexedHasItems);
+    if (!indexed) {
+        folders = folder.entryInfoList(
+                    QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+        files = folder.entryInfoList(
+                    QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+    }
     for (const QFileInfo &entry : folders) {
         if (entry.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) == 0) {
             continue;
         }
-        const QDir childFolder(entry.filePath());
-        const QFileInfoList childEntries = childFolder.entryInfoList(
-                QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks,
-                QDir::NoSort);
-        bool hasItems = false;
-        for (const QFileInfo &child : childEntries) {
-            if (child.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) != 0) {
-                hasItems = true;
-                break;
+        bool hasItems = indexed && indexedHasItems.value(entry.absoluteFilePath());
+        if (!indexed) {
+            const QDir childFolder(entry.filePath());
+            const QFileInfoList childEntries = childFolder.entryInfoList(
+                        QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks,
+                        QDir::NoSort);
+            for (const QFileInfo &child : childEntries) {
+                if (child.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) != 0) {
+                    hasItems = true;
+                    break;
+                }
             }
         }
         entries.append(QVariantMap{
@@ -177,8 +189,6 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
         });
     }
 
-    const QFileInfoList files = folder.entryInfoList(
-            QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name);
     const QMimeDatabase mimeDatabase;
     for (const QFileInfo &entry : files) {
         const bool textNote = VaultFileUtils::isTextNote(entry, mimeDatabase);

@@ -6,6 +6,7 @@
 #include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <algorithm>
 #include <QtConcurrent/QtConcurrentRun>
 
 Q_LOGGING_CATEGORY(lcVaultIndex, "portlight.vault.index")
@@ -49,6 +50,63 @@ QStringList VaultIndex::files()
     return result;
 }
 
+bool VaultIndex::folderEntries(const QString &relativeFolder, QFileInfoList &folders,
+                               QFileInfoList &files, QHash<QString, bool> &hasItems) const
+{
+    const QString cleaned = QDir::cleanPath(relativeFolder);
+    if (!m_ready || QDir::isAbsolutePath(relativeFolder) || cleaned == QLatin1String("..")
+            || cleaned.startsWith(QLatin1String("../")))
+        return false;
+    const QString path = QDir::cleanPath(QDir(m_vaultPath).filePath(cleaned));
+    if (!m_directories.contains(path) || m_pending.contains(path) || m_scanningPath == path)
+        return false;
+
+    const QFileInfo folderInfo(path);
+    if (!folderInfo.isDir() || !folderInfo.isReadable() || folderInfo.canonicalFilePath() != path)
+        return false;
+    const Directory directory = m_directories.value(path);
+    for (const QString &child : directory.children) {
+        const QFileInfo info(child);
+        if (info.isHidden() || info.isSymLink() || !info.isDir() || !info.isReadable()
+                || info.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) == 0)
+            continue;
+        if (!m_directories.contains(child) || m_pending.contains(child) || m_scanningPath == child)
+            return false;
+        folders.append(info);
+        const Directory contents = m_directories.value(child);
+        bool populated = false;
+        for (const QString &entryPath : contents.children) {
+            const QFileInfo entry(entryPath);
+            if (!entry.isHidden() && !entry.isSymLink() && entry.isDir() && entry.isReadable()
+                    && entry.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) != 0) {
+                populated = true;
+                break;
+            }
+        }
+        if (!populated) {
+            for (const QString &entryPath : contents.files) {
+                const QFileInfo entry(QDir(m_vaultPath).filePath(entryPath));
+                if (!entry.isHidden() && !entry.isSymLink() && entry.isFile() && entry.isReadable()) {
+                    populated = true;
+                    break;
+                }
+            }
+        }
+        hasItems.insert(child, populated);
+    }
+    for (const QString &file : directory.files) {
+        const QFileInfo info(QDir(m_vaultPath).filePath(file));
+        if (!info.isHidden() && !info.isSymLink() && info.isFile() && info.isReadable())
+            files.append(info);
+    }
+    const auto byName = [](const QFileInfo &a, const QFileInfo &b) {
+        return QString::compare(a.fileName(), b.fileName(), Qt::CaseSensitive) < 0;
+    };
+    std::sort(folders.begin(), folders.end(), byName);
+    std::sort(files.begin(), files.end(), byName);
+    return true;
+}
+
 QString VaultIndex::uniqueFile(const QString &relativePath)
 {
     const QString path = QDir::cleanPath(relativePath);
@@ -66,6 +124,16 @@ QString VaultIndex::uniqueFile(const QString &relativePath)
         match = candidate;
     }
     return match;
+}
+
+void VaultIndex::refreshParentOf(const QString &relativePath)
+{
+    const QString cleaned = QDir::cleanPath(relativePath);
+    if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath)
+            || cleaned == QLatin1String("..") || cleaned.startsWith(QLatin1String("../")))
+        return;
+    const QString parent = QFileInfo(QDir(m_vaultPath).filePath(cleaned)).absolutePath();
+    requestDirectory(parent);
 }
 
 VaultIndex::Snapshot VaultIndex::scanDirectory(const QString &vaultPath, const QString &path)
@@ -129,6 +197,7 @@ void VaultIndex::startScan()
     const QString path = *m_pending.constBegin();
     m_pending.remove(path);
     m_scanning = true;
+    m_scanningPath = path;
     auto watcher = new QFutureWatcher<Snapshot>(this);
     connect(watcher, &QFutureWatcher<Snapshot>::finished, this, [this, watcher]() {
         const Snapshot snapshot = watcher->result();
@@ -136,6 +205,7 @@ void VaultIndex::startScan()
         if (m_directories.contains(snapshot.path))
             applySnapshot(snapshot);
         m_scanning = false;
+        m_scanningPath.clear();
         updateReady();
         if (!m_pending.isEmpty())
             startScan();
@@ -198,7 +268,8 @@ void VaultIndex::applySnapshot(const Snapshot &snapshot)
             requestDirectory(child);
     }
 
-    if (m_ready && (!removedFiles.isEmpty() || !addedFiles.isEmpty() || removedDescendants))
+    if (m_ready && (!removedFiles.isEmpty() || !addedFiles.isEmpty() || removedDescendants
+                    || !removedDirs.isEmpty() || !addedDirs.isEmpty()))
         notifyChanged();
 }
 

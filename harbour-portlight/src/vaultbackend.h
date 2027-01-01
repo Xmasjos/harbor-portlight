@@ -29,6 +29,7 @@ public:
     Q_INVOKABLE void unwatchNote();
 
     Q_INVOKABLE QVariantMap listVaultEntries(const QString &relativeFolder) const;
+    Q_INVOKABLE QVariantMap listBrowserEntries(const QString &relativeFolder) const;
     Q_INVOKABLE void searchNotesAsync(const QString &query, int requestId);
     Q_INVOKABLE QVariantMap readNote(const QString &relativePath) const;
     Q_INVOKABLE void readNoteAsync(const QString &relativePath, int requestId);
@@ -51,6 +52,7 @@ public:
 private:
     VaultIndex *indexForVault(const QString &path);
     void discardUnusedIndex(const QString &path);
+    void refreshIndexParent(const QString &relativePath) const;
 
     VaultStore m_store;
     VaultWatchController m_watchController;

@@ -65,7 +65,7 @@ Page {
     }
 
     function refreshFolder(resetPosition) {
-        var result = vault.listVaultEntries(currentFolder)
+        var result = vault.listBrowserEntries(currentFolder)
         refreshPending = false
         if (!result.ok) {
             updateNotes([], resetPosition)

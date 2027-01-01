@@ -2,6 +2,7 @@
 #define VAULTINDEX_H
 
 #include <QFileSystemWatcher>
+#include <QFileInfo>
 #include <QHash>
 #include <QObject>
 #include <QSet>
@@ -24,6 +25,9 @@ public:
     Q_INVOKABLE QStringList filesNamed(const QString &fileName);
     QString uniqueFile(const QString &relativePath);
     Q_INVOKABLE QStringList files();
+    bool folderEntries(const QString &relativeFolder, QFileInfoList &folders,
+                       QFileInfoList &files, QHash<QString, bool> &hasItems) const;
+    void refreshParentOf(const QString &relativePath);
 
 signals:
     void changed();
@@ -63,6 +67,7 @@ private:
     int m_revision = 0;
     bool m_ready = false;
     bool m_scanning = false;
+    QString m_scanningPath;
     bool m_lookupRetried = false;
 };
 

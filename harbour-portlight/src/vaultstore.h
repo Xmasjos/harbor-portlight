@@ -3,6 +3,8 @@
 
 #include <QVariantMap>
 
+class VaultIndex;
+
 class VaultStore
 {
 public:
@@ -14,7 +16,7 @@ public:
     QString safeNotePath(const QString &relativePath) const;
     QString safeFolderPath(const QString &relativePath) const;
 
-    QVariantMap listVaultEntries(const QString &relativeFolder) const;
+    QVariantMap listVaultEntries(const QString &relativeFolder, const VaultIndex *index = nullptr) const;
     QVariantMap readNote(const QString &relativePath) const;
     QString imageUrl(const QString &relativePath) const;
     QVariantMap importImage(const QString &sourcePath, const QString &relativeFolder) const;
