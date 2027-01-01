@@ -11,17 +11,11 @@ Page {
     property string pendingOpenPath: ""
 
     function loadPaths() {
-        try { paths = JSON.parse(appWindow.registeredVaults) }
-        catch (error) { paths = [] }
+        paths = appWindow.registeredVaultPaths()
     }
 
     function savePaths() {
         appWindow.registeredVaults = JSON.stringify(paths)
-    }
-
-    function vaultName(path) {
-        var clean = path.replace(/\\+$/, "").replace(/\/+$/, "")
-        return clean.substring(Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\")) + 1)
     }
 
     function openVault(path) {
@@ -113,7 +107,7 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         Label {
                             width: parent.width
-                            text: vaultsPage.vaultName(vaultItem.vaultPath)
+                            text: appWindow.vaultName(vaultItem.vaultPath)
                             color: vaultItem.highlighted ? Theme.highlightColor : Theme.primaryColor
                         }
                         Label {
@@ -133,6 +127,10 @@ Page {
                     }
 
                     menu: ContextMenu {
+                        MenuItem {
+                            text: qsTr("Vault settings")
+                            onClicked: appWindow.openVaultSettings(vaultItem.vaultPath)
+                        }
                         MenuItem {
                             visible: vaultsPage.paths.length > 1
                             text: vaultItem.vaultPath === appWindow.openOnLaunchPath

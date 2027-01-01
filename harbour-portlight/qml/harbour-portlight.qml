@@ -10,6 +10,7 @@ ApplicationWindow {
     property string currentFolder: ""
     //TODO: Rename to currentPath
     property string currentNote: ""
+    property string currentNoteVault: ""
     property bool configurationReady: false
     property bool captureVaultSwitch: false
     property alias vaultPath: persistedSettings.vaultPath
@@ -23,6 +24,81 @@ ApplicationWindow {
     property alias quickNoteFolder: persistedSettings.quickNoteFolder
     property alias quickNoteVaultPath: persistedSettings.quickNoteVaultPath
 
+    function registeredVaultPaths() {
+        try {
+            var paths = JSON.parse(registeredVaults)
+            return Array.isArray(paths) ? paths : []
+        } catch (error) { return [] }
+    }
+
+    function defaultVaultName(path) {
+        var clean = path.replace(/\\+$/, "").replace(/\/+$/, "")
+        return clean.substring(Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\")) + 1)
+    }
+
+    function vaultName(path) {
+        var name = settingsMap(persistedSettings.vaultNames)[path]
+        return typeof name === "string" && name.length ? name : defaultVaultName(path)
+    }
+
+    function setVaultName(path, name) {
+        if (!path.length) return
+        var names = settingsMap(persistedSettings.vaultNames)
+        name = name.trim()
+        if (name === defaultVaultName(path)) name = ""
+        if ((names[path] || "") === name) return
+        if (name.length)
+            names[path] = name
+        else
+            delete names[path]
+        persistedSettings.vaultNames = JSON.stringify(names)
+    }
+
+    function openVaultSettings(path) {
+        if (path.length)
+            pageStack.push(Qt.resolvedUrl("pages/VaultSettingsPage.qml"), { vaultRoot: path })
+    }
+
+    function settingsMap(json) {
+        try {
+            var settings = JSON.parse(json)
+            return settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {}
+        } catch (error) { return {} }
+    }
+
+    function attachmentSettingsByVault() {
+        return settingsMap(persistedSettings.attachmentSettings)
+    }
+
+    function attachmentPreferences(vaultRoot) {
+        var saved = attachmentSettingsByVault()[vaultRoot] || {}
+        return {
+            location: saved.location || "note",
+            subfolder: saved.subfolder || "Attachments",
+            vaultFolder: saved.vaultFolder || "/Attachments"
+        }
+    }
+
+    function setAttachmentPreference(vaultRoot, key, value) {
+        if (!vaultRoot.length) return
+        var settings = attachmentSettingsByVault()
+        var preferences = attachmentPreferences(vaultRoot)
+        preferences[key] = value
+        settings[vaultRoot] = preferences
+        persistedSettings.attachmentSettings = JSON.stringify(settings)
+    }
+
+    // A leading slash refers to the vault root, not the filesystem root.
+    function attachmentFolder(vaultRoot) {
+        var preferences = attachmentPreferences(vaultRoot)
+        switch (preferences.location) {
+        case "root": return "/"
+        case "subfolder": return preferences.subfolder
+        case "vaultFolder": return preferences.vaultFolder
+        default: return "."
+        }
+    }
+
     function createNoteWithUniqueName(pathForSuffix, createNote) {
         var suffix = 0
         var path = pathForSuffix(suffix)
@@ -35,8 +111,13 @@ ApplicationWindow {
         return { path: path, result: result }
     }
 
-    function openVaultNote(vaultRoot, relativePath, openInSourceEditor, heading) {
+    function setCurrentNoteLocation(vaultRoot, relativePath) {
+        currentNoteVault = vaultRoot
         currentNote = relativePath
+    }
+
+    function openVaultNote(vaultRoot, relativePath, openInSourceEditor, heading) {
+        setCurrentNoteLocation(vaultRoot, relativePath)
         pageStack.push(notePage, {
             noteVault: vaultRoot,
             notePath: relativePath,
@@ -61,6 +142,8 @@ ApplicationWindow {
         property bool loadRemoteImages: true
         property string quickNoteFolder: "quick-notes"
         property string quickNoteVaultPath: ""
+        property string vaultNames: "{}"
+        property string attachmentSettings: "{}"
     }
 
     function openQuickCapture() {
@@ -126,17 +209,20 @@ ApplicationWindow {
     initialPage: vaultsPageFactory
     cover: Component {
         CoverPage {
-            locationText: appWindow.currentNote.length ? appWindow.currentNote
-                                                 : (appWindow.currentFolder.length ? appWindow.currentFolder : "Vault root")
+            vaultName: appWindow.vaultName(appWindow.currentNote.length
+                                           ? appWindow.currentNoteVault : appWindow.vaultPath)
+            locationText: {
+                if (!vaultName.length) return ""
+                if (appWindow.currentNote.length) return appWindow.currentNote
+                return appWindow.currentFolder.length ? appWindow.currentFolder : "Vault root"
+            }
             onCreateNoteRequested: appWindow.createNoteFromCover()
             onQuickCaptureRequested: appWindow.openQuickCapture()
         }
     }
 
     Component.onCompleted: {
-        var paths = []
-        try { paths = JSON.parse(persistedSettings.registeredVaults) }
-        catch (error) { paths = [] }
+        var paths = registeredVaultPaths()
         persistedSettings.registeredVaults = JSON.stringify(paths)
         if (paths.length === 1 && vault.setVaultPath(paths[0])) {
             persistedSettings.vaultPath = vault.vaultPath

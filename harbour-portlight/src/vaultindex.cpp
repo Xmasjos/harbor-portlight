@@ -132,7 +132,13 @@ void VaultIndex::refreshParentOf(const QString &relativePath)
     if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath)
             || cleaned == QLatin1String("..") || cleaned.startsWith(QLatin1String("../")))
         return;
-    const QString parent = QFileInfo(QDir(m_vaultPath).filePath(cleaned)).absolutePath();
+    QString parent = QFileInfo(QDir(m_vaultPath).filePath(cleaned)).absolutePath();
+    // Newly created folder trees are not indexed yet; refresh their known ancestor.
+    while (parent != m_vaultPath && !m_directories.contains(parent)) {
+        if (!parent.startsWith(m_vaultPath + QDir::separator()))
+            return;
+        parent = QFileInfo(parent).absolutePath();
+    }
     requestDirectory(parent);
 }
 

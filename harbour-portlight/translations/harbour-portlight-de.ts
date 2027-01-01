@@ -2,17 +2,41 @@
 <!DOCTYPE TS>
 <TS version="2.1">
 <context>
-    <name>AttachImageDialog</name>
+    <name>AttachUrlDialog</name>
     <message>
-        <source>Insert image</source>
+        <source>Insert URL</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Image URL</source>
+        <source>URL</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Paste a direct image URL</source>
+        <source>Insert as</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Link text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional link text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alt text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional image description</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -32,6 +56,41 @@
     </message>
 </context>
 <context>
+    <name>ImageSizeEditor</name>
+    <message>
+        <source>Width (px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fixed dimensions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Height (px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MarkdownDocument</name>
     <message>
         <source>copy</source>
@@ -46,19 +105,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The note changed during image selection. Try again.</source>
+        <source>The note changed during attachment selection. Try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Invalid image URL</source>
+        <source>Invalid URL</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Selected image is no longer available</source>
+        <source>Invalid image dimensions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unable to insert image</source>
+        <source>Selected file is no longer available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid attachment source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to insert attachment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -238,28 +305,11 @@
         <source>Resize image</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>SettingsPage</name>
     <message>
-        <source>Width (px)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Image width</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Keep aspect ratio</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Height (px)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Image height</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Automatic size</source>
+        <source>Vault settings</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -267,6 +317,83 @@
     <name>SourceEditor</name>
     <message>
         <source>Write your Markdown here</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>VaultBrowserPage</name>
+    <message>
+        <source>Choose file</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>VaultSettingsPage</name>
+    <message>
+        <source>Vault</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vault name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leave empty to use the folder name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vault settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachments</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save attachments in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vault root</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Same folder as current note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subfolder of current folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Specified vault folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attachment folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Folder path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Relative to the vault root</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Relative to the note&apos;s folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>VaultsPage</name>
+    <message>
+        <source>Vault settings</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

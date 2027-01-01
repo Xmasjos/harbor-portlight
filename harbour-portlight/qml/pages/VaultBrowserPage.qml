@@ -13,14 +13,14 @@ Page {
     property bool searchActive: searchQuery.trim().length >= 2
     property bool searchLoading: false
     property bool refreshPending: true
-    property bool imageSelectionMode: false
-    property var imageSelectionCallback
-    property var imageSelectionDocument: null
-    property var imageSelectionIndex: null
+    property bool fileSelectionMode: false
+    property var fileSelectionCallback
+    property var fileSelectionDocument: null
+    property var fileSelectionIndex: null
     property int searchRequestId: 0
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
-            : "Obsidian notes"
+            : (appWindow.vaultName(vault.vaultPath) || "Obsidian notes")
     signal clearSearchRequested()
 
     ListModel {
@@ -67,8 +67,8 @@ Page {
     }
 
     function refreshFolder(resetPosition) {
-        var result = imageSelectionDocument
-                ? imageSelectionDocument.listAttachmentEntries(currentFolder, imageSelectionIndex)
+        var result = fileSelectionDocument
+                ? fileSelectionDocument.listAttachmentEntries(currentFolder, fileSelectionIndex)
                 : vault.listBrowserEntries(currentFolder)
         refreshPending = false
         if (!result.ok) {
@@ -79,19 +79,14 @@ Page {
         }
 
         var entries = []
-        var imageCount = 0
         for (var i = 0; i < result.entries.length; i++) {
             var entry = result.entries[i]
-            if (imageSelectionMode && entry.type !== "folder" && entry.type !== "image") continue
-            if (entry.type === "unsupported" && !appWindow.showUnsupportedFiles) continue
-            if (entry.type === "image") imageCount++
+            if (!fileSelectionMode && entry.type === "unsupported" && !appWindow.showUnsupportedFiles) continue
             entry.excerpt = entry.excerpt || ""
             entries.push(entry)
         }
         updateNotes(entries, resetPosition)
-        scanStatus = imageSelectionMode
-                ? (imageCount ? imageCount + " images" : "No images in this folder")
-                : entries.length + " items"
+        scanStatus = entries.length + " items"
     }
 
     function openImage(path) {
@@ -102,7 +97,7 @@ Page {
         }
 
         //TODO: Currently misses the extension in the cover page
-        appWindow.currentNote = path
+        appWindow.setCurrentNoteLocation(vault.vaultPath, path)
 
         pageStack.push(imagePage, {
             imagePath: path,
@@ -170,16 +165,16 @@ Page {
 
         PullDownMenu {
             busy: vaultBrowserPage.searchLoading
-            visible: !vaultBrowserPage.imageSelectionMode
+            visible: !vaultBrowserPage.fileSelectionMode
 
             MenuItem {
                 text: "Settings"
-                visible: !vaultBrowserPage.imageSelectionMode
+                visible: !vaultBrowserPage.fileSelectionMode
                 onClicked: pageStack.push(settingsPage)
             }
             MenuItem {
                 text: appWindow.showUnsupportedFiles ? "Hide unsupported files" : "Show unsupported files"
-                visible: !vaultBrowserPage.imageSelectionMode
+                visible: !vaultBrowserPage.fileSelectionMode
                 onClicked: {
                     appWindow.showUnsupportedFiles = !appWindow.showUnsupportedFiles
                     if (!vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
@@ -187,7 +182,7 @@ Page {
             }
             MenuItem {
                 text: "Create folder"
-                visible: !vaultBrowserPage.imageSelectionMode
+                visible: !vaultBrowserPage.fileSelectionMode
                 onClicked: vaultBrowserPage.askPath("New folder", "", "Folder name or vault path", function(name, dialog) {
                     var path = vaultBrowserPage.currentFolder.length ? vaultBrowserPage.currentFolder + "/" + name : name
                     var result = vault.createFolder(path)
@@ -197,7 +192,7 @@ Page {
             }
             MenuItem {
                 text: "Create note"
-                visible: !vaultBrowserPage.imageSelectionMode
+                visible: !vaultBrowserPage.fileSelectionMode
                 onClicked: vaultBrowserPage.createUntitledNote()
             }
         }
@@ -212,14 +207,14 @@ Page {
                 width: parent.width
                 height: implicitHeight
                 PageHeader {
-                    title: vaultBrowserPage.imageSelectionMode
-                            ? "Choose image" : vaultBrowserPage.folderTitle
+                    title: vaultBrowserPage.fileSelectionMode
+                            ? qsTr("Choose file") : vaultBrowserPage.folderTitle
                     description: vaultBrowserPage.currentFolder.length ? vaultBrowserPage.currentFolder : "Vault root"
                 }
                 SearchField {
                     id: searchField
                     width: parent.width
-                    visible: !vaultBrowserPage.imageSelectionMode
+                    visible: !vaultBrowserPage.fileSelectionMode
                     placeholderText: "Search notes"
                     onTextChanged: {
                         vaultBrowserPage.searchRequestId++
@@ -263,7 +258,7 @@ Page {
                     entry: ({ type: type, name: name, path: path, excerpt: excerpt, hasItems: hasItems })
                     width: listView.width
                     searchActive: vaultBrowserPage.searchActive
-                    actionsEnabled: !vaultBrowserPage.imageSelectionMode
+                    actionsEnabled: !vaultBrowserPage.fileSelectionMode
                     onRenameRequested: {
                         var sourcePath = selectedEntry.path
                         var isFolder = selectedEntry.type === "folder"
@@ -302,14 +297,14 @@ Page {
                             pageStack.animatorPush(vaultBrowserPageComponent, {
                                 currentFolder: selectedEntry.path,
                                 vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent,
-                                imageSelectionMode: vaultBrowserPage.imageSelectionMode,
-                                imageSelectionCallback: vaultBrowserPage.imageSelectionCallback,
-                                imageSelectionDocument: vaultBrowserPage.imageSelectionDocument,
-                                imageSelectionIndex: vaultBrowserPage.imageSelectionIndex
+                                fileSelectionMode: vaultBrowserPage.fileSelectionMode,
+                                fileSelectionCallback: vaultBrowserPage.fileSelectionCallback,
+                                fileSelectionDocument: vaultBrowserPage.fileSelectionDocument,
+                                fileSelectionIndex: vaultBrowserPage.fileSelectionIndex
                             })
-                        } else if (vaultBrowserPage.imageSelectionMode && selectedEntry.type === "image") {
-                            if (typeof vaultBrowserPage.imageSelectionCallback === "function")
-                                vaultBrowserPage.imageSelectionCallback(selectedEntry.path)
+                        } else if (vaultBrowserPage.fileSelectionMode) {
+                            if (typeof vaultBrowserPage.fileSelectionCallback === "function")
+                                vaultBrowserPage.fileSelectionCallback(selectedEntry.path)
                         } else if (selectedEntry.type === "image") {
                             vaultBrowserPage.openImage(selectedEntry.path)
                         } else if (selectedEntry.type === "note") {
@@ -528,12 +523,12 @@ Page {
 
     function enterPage() {
         if (!appWindow.configurationReady) return
-        if (imageSelectionMode) {
+        if (fileSelectionMode) {
             refreshFolder(true)
             return
         }
         appWindow.currentFolder = currentFolder
-        appWindow.currentNote = ""
+        appWindow.setCurrentNoteLocation("", "")
         vault.watchFolder(currentFolder)
         if (refreshPending) refreshTimer.restart()
     }
@@ -546,20 +541,20 @@ Page {
     }
 
     onCurrentFolderChanged: {
-        if (visible && !imageSelectionMode) appWindow.currentFolder = currentFolder
+        if (visible && !fileSelectionMode) appWindow.currentFolder = currentFolder
     }
 
     Connections {
         target: vault
         onVaultPathChanged: {
-            if (appWindow.captureVaultSwitch || vaultBrowserPage.imageSelectionMode) return
+            if (appWindow.captureVaultSwitch || vaultBrowserPage.fileSelectionMode) return
             vaultBrowserPage.currentFolder = ""
             vaultBrowserPage.clearSearch()
             vaultBrowserPage.refreshPending = true
             if (vaultBrowserPage.visible && appWindow.configurationReady) vaultBrowserPage.enterPage()
         }
         onFolderChanged: {
-            if (appWindow.captureVaultSwitch || vaultBrowserPage.imageSelectionMode) return
+            if (appWindow.captureVaultSwitch || vaultBrowserPage.fileSelectionMode) return
             if (!appWindow.configurationReady) return
             if (vaultBrowserPage.searchActive) {
                 if (vaultBrowserPage.status === PageStatus.Active) {
@@ -575,7 +570,7 @@ Page {
     }
 
     Connections {
-        target: vaultBrowserPage.imageSelectionIndex
+        target: vaultBrowserPage.fileSelectionIndex
         onChanged: {
             vaultBrowserPage.refreshPending = true
             if (vaultBrowserPage.status === PageStatus.Active) refreshTimer.restart()

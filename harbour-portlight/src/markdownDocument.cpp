@@ -130,13 +130,18 @@ QVariantMap MarkdownDocument::listAttachmentEntries(const QString &folder, QObje
     return VaultStore(m_vaultPath).listVaultEntries(folder, qobject_cast<VaultIndex *>(fileIndex));
 }
 
-QString MarkdownDocument::externalImageUrl(const QString &source) const
+QString MarkdownDocument::externalAttachmentUrl(const QString &source, bool embedImage) const
 {
     const QUrl url(source.trimmed(), QUrl::StrictMode);
-    if (!url.isValid() || url.host().isEmpty()
-            || (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https")))
+    if (!url.isValid())
         return QString();
-    return url.toString(QUrl::FullyEncoded);
+    const QString scheme = url.scheme();
+    if ((scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !url.host().isEmpty())
+        return url.toString(QUrl::FullyEncoded);
+    if (!embedImage && (scheme == QLatin1String("mailto") || scheme == QLatin1String("tel"))
+            && !url.path().isEmpty())
+        return url.toString(QUrl::FullyEncoded);
+    return QString();
 }
 
 QString MarkdownDocument::imageDestination(const QString &destination, bool wikiEmbed) const
@@ -144,35 +149,53 @@ QString MarkdownDocument::imageDestination(const QString &destination, bool wiki
     return wikiEmbed ? destination : decodeImageDestination(destination);
 }
 
-QString MarkdownDocument::insertImage(int start, int end, const QString &expectedContents,
-                                      const QString &expectedPath, const QString &source,
-                                      const QString &kind, QObject *fileIndex)
+QString MarkdownDocument::insertAttachment(int start, int end, const QString &expectedContents,
+                                           const QString &expectedPath, const QString &source,
+                                           const QString &kind, QObject *fileIndex,
+                                           const QString &attachmentFolder, const QVariantMap &options)
 {
     if (!m_ready || isLoading() || expectedContents != m_contents || expectedPath != m_relativePath
             || start < 0 || end < start || end > m_contents.size())
-        return tr("The note changed during image selection. Try again.");
+        return tr("The note changed during attachment selection. Try again.");
     QString destination;
-    if (kind == QLatin1String("external")) {
-        destination = externalImageUrl(source);
+    QString fallbackLabel;
+    const bool external = kind == QLatin1String("external");
+    bool embedImage = external && options.value(QStringLiteral("embedImage")).toBool();
+    const int width = embedImage ? options.value(QStringLiteral("width")).toInt() : 0;
+    const int height = embedImage ? options.value(QStringLiteral("height")).toInt() : 0;
+    if (width < 0 || height < 0 || (!width && height))
+        return tr("Invalid image dimensions");
+    if (external) {
+        destination = externalAttachmentUrl(source, embedImage);
         if (destination.isEmpty())
-            return tr("Invalid image URL");
+            return tr("Invalid URL");
+        fallbackLabel = source.trimmed();
         destination.replace(QLatin1Char('&'), QStringLiteral("&amp;"));
     } else {
         const VaultStore store(m_vaultPath);
         QString path = source;
         const QString folder = QFileInfo(m_relativePath).path();
         if (kind == QLatin1String("gallery")) {
-            const QVariantMap imported = store.importImage(source, folder == QLatin1String(".") ? QString() : folder);
+            // Attachment paths starting with '/' are relative to the vault root.
+            const QString importFolder = attachmentFolder.startsWith(QLatin1Char('/'))
+                    ? attachmentFolder.mid(1) : QDir(folder).filePath(attachmentFolder);
+            const QVariantMap imported = store.importImage(source, importFolder);
             if (!imported.value(QStringLiteral("ok")).toBool())
                 return imported.value(QStringLiteral("error")).toString();
             path = imported.value(QStringLiteral("path")).toString();
             auto index = qobject_cast<VaultIndex *>(fileIndex);
             if (index && index->vaultPath() == QFileInfo(m_vaultPath).canonicalFilePath())
                 index->refreshParentOf(path);
-        } else if (kind != QLatin1String("vault") || !VaultFileUtils::isImageFile(QFileInfo(path))
-                   || store.imageUrl(path).isEmpty()) {
-            return tr("Selected image is no longer available");
+            embedImage = true;
+        } else if (kind == QLatin1String("vault")) {
+            const QString resolved = store.safeFilePath(path);
+            if (resolved.isEmpty())
+                return tr("Selected file is no longer available");
+            embedImage = VaultFileUtils::isImageFile(QFileInfo(resolved));
+        } else {
+            return tr("Invalid attachment source");
         }
+        fallbackLabel = QFileInfo(path).fileName();
 
         const QDir root(m_vaultPath);
         const QDir noteFolder(root.absoluteFilePath(folder));
@@ -182,8 +205,23 @@ QString MarkdownDocument::insertImage(int start, int end, const QString &expecte
         destination = QString::fromLatin1(QUrl::toPercentEncoding(relative, "/"));
     }
 
-    const QString markdown = QStringLiteral("![](<%1>)").arg(destination);
-    return applyEditorText(start, end - start, markdown) < 0 ? tr("Unable to insert image") : QString();
+    QString text = external ? options.value(QStringLiteral("label")).toString().simplified()
+                            : embedImage ? QString() : m_contents.mid(start, end - start).simplified();
+    if (!embedImage && text.isEmpty())
+        text = fallbackLabel.simplified();
+
+    // Treat link and image labels as literal Markdown text.
+    QString label;
+    for (const QChar ch : text) {
+        if (QStringLiteral("\\[]*_`~!<&>|").contains(ch))
+            label += QLatin1Char('\\');
+        label += ch;
+    }
+    if (embedImage)
+        label = MarkdownParser::imageLabelWithSize(label, width, height);
+    const QString markdown = embedImage ? QStringLiteral("![%1](<%2>)").arg(label, destination)
+                                        : QStringLiteral("[%1](<%2>)").arg(label, destination);
+    return applyEditorText(start, end - start, markdown) < 0 ? tr("Unable to insert attachment") : QString();
 }
 
 QString MarkdownDocument::resizeImage(int start, int length, int imageIndex, const QString &expectedContents,
@@ -327,11 +365,11 @@ QVariantMap MarkdownDocument::resolvePreviewLink(const QString &destination, QOb
     const QString folder = QFileInfo(m_relativePath).path();
     QString resolved;
     for (const QString &name : names) {
-        resolved = store.safeNotePath(folder + QLatin1Char('/') + name);
+        resolved = store.safeFilePath(folder + QLatin1Char('/') + name);
         if (!resolved.isEmpty())
             break;
         if (!relative) {
-            resolved = store.safeNotePath(name);
+            resolved = store.safeFilePath(name);
             if (!resolved.isEmpty())
                 break;
         }
@@ -344,7 +382,7 @@ QVariantMap MarkdownDocument::resolvePreviewLink(const QString &destination, QOb
                 if (!index->isReady())
                     return {{QStringLiteral("error"), QStringLiteral("Vault index is not ready")}};
                 if (!match.isEmpty()) {
-                    resolved = store.safeNotePath(match);
+                    resolved = store.safeFilePath(match);
                     break;
                 }
             }
@@ -354,7 +392,7 @@ QVariantMap MarkdownDocument::resolvePreviewLink(const QString &destination, QOb
     if (resolved.isEmpty() || !file.isFile() || !file.isReadable())
         return {{QStringLiteral("error"), QStringLiteral("Link target is unavailable")}};
     const QString relativePath = QDir(QFileInfo(m_vaultPath).canonicalFilePath()).relativeFilePath(resolved);
-    if (VaultFileUtils::isTextNote(file, QMimeDatabase())) {
+    if (!file.suffix().isEmpty() && VaultFileUtils::isTextNote(file, QMimeDatabase())) {
         return {{QStringLiteral("type"), QStringLiteral("note")},
                 {QStringLiteral("path"), relativePath},
                 {QStringLiteral("heading"), url.fragment(QUrl::FullyDecoded)}};

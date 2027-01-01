@@ -66,16 +66,18 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/RichTextArea.qml \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
+    qml/components/ImageSizeEditor.qml \
     qml/components/ImageInversion.qml \
     qml/components/MarkdownKeyboardToolbar.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
-    qml/pages/AttachImageDialog.qml \
+    qml/pages/AttachUrlDialog.qml \
     qml/pages/ResizeImageDialog.qml \
     qml/pages/ImagePage.qml \
     qml/pages/AboutPage.qml \
     qml/pages/SettingsPage.qml \
+    qml/pages/VaultSettingsPage.qml \
     qml/pages/QuickCaptureErrorPage.qml \
     rpm/harbour-portlight.changes.in \
     rpm/harbour-portlight.changes.run.in \

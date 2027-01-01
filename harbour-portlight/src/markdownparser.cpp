@@ -436,13 +436,26 @@ int closingImageBracket(const QString &source, int start, qint64 &budget)
     return -1;
 }
 
+QString imageSizeText(int width, int height)
+{
+    QString size = width ? QString::number(width) : QString();
+    if (height)
+        size += QLatin1Char('x') + QString::number(height);
+    return size;
+}
+
+QString appendImageSize(const QString &label, const QString &size)
+{
+    return label + (size.isEmpty() || label.trimmed().isEmpty() ? QString() : QStringLiteral("|")) + size;
+}
+
 QString sizedImageLabel(const QString &raw, const QString &size)
 {
     const auto match = imageSizeSuffix().match(raw);
     QString caption = match.hasMatch() ? raw.left(match.capturedStart()) : raw;
     if (!match.hasMatch() && splitImageLabel(raw).caption.isEmpty())
         caption.clear();
-    return caption + (size.isEmpty() || caption.trimmed().isEmpty() ? QString() : QStringLiteral("|")) + size;
+    return appendImageSize(caption, size);
 }
 
 qint64 imageEditBudget(const QString &source)
@@ -636,6 +649,11 @@ QVariantMap MarkdownParser::imageLabelParts(const QString &label) const
             {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
 }
 
+QString MarkdownParser::imageLabelWithSize(const QString &label, int width, int height)
+{
+    return appendImageSize(label, imageSizeText(width, height));
+}
+
 QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex, int width, int height)
 {
     if (imageIndex < 0 || width < 0 || height < 0 || (!width && height))
@@ -647,9 +665,7 @@ QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex,
     const Node *image = imageAt(original, lookup);
     if (!image)
         return {};
-    QString size = width ? QString::number(width) : QString();
-    if (height)
-        size += QLatin1Char('x') + QString::number(height);
+    const QString size = imageSizeText(width, height);
     if (nodeImageLabel(*image).size == size)
         return {{QStringLiteral("start"), 0}, {QStringLiteral("length"), 0},
                 {QStringLiteral("text"), QString()}};

@@ -28,7 +28,7 @@ Page {
             surface.item.flush()
     }
 
-    function beginImageInsertion(kind, start, end) {
+    function beginAttachmentInsertion(kind, start, end) {
         var target = {
             kind: kind,
             insertionStart: start,
@@ -38,23 +38,24 @@ Page {
         }
         if (kind === "vault") {
             var page = notePage
-            pageStack.push(vaultImagePicker, {
-                imageSelectionCallback: function(path) {
-                    page.insertSelectedImage(target, path)
+            pageStack.push(vaultFilePicker, {
+                fileSelectionCallback: function(path) {
+                    page.insertSelectedAttachment(target, path)
                     pageStack.pop(page)
                 }
             })
         } else if (kind === "gallery") {
             pageStack.push(galleryImagePicker, { insertionTarget: target })
         } else if (kind === "external") {
-            pageStack.push(attachImageDialog, target)
+            pageStack.push(attachUrlDialog, target)
         }
     }
 
-    function insertSelectedImage(target, path) {
-        var error = noteDocument.insertImage(target.insertionStart, target.insertionEnd,
-                                             target.expectedContents, target.expectedPath,
-                                             path, target.kind, fileIndex)
+    function insertSelectedAttachment(target, path) {
+        var error = noteDocument.insertAttachment(target.insertionStart, target.insertionEnd,
+                                                  target.expectedContents, target.expectedPath,
+                                                  path, target.kind, fileIndex,
+                                                  appWindow.attachmentFolder(noteVault), {})
         if (error)
             notice = error
     }
@@ -157,7 +158,7 @@ Page {
         if (status !== PageStatus.Active)
             return
 
-        appWindow.currentNote = noteDocument.relativePath || notePath
+        appWindow.setCurrentNoteLocation(noteVault, noteDocument.relativePath || notePath)
         reloadIfReady()
         renameIfReady(true)
     }
@@ -174,7 +175,7 @@ Page {
         onPathChanged: {
             fileNameField.text = fileName
             if (notePage.status === PageStatus.Active)
-                appWindow.currentNote = relativePath
+                appWindow.setCurrentNoteLocation(notePage.noteVault, relativePath)
         }
         onEditorContentsChanged: {
             if (noteDocument.ready && !noteDocument.loading) {
@@ -315,7 +316,7 @@ Page {
             loadRemoteImages: appWindow.loadRemoteImages
             pageActive: notePage.status === PageStatus.Active
             onSourceEditorRequested: notePage.switchEditor()
-            onImageInsertionRequested: notePage.beginImageInsertion(kind, start, end)
+            onAttachmentInsertionRequested: notePage.beginAttachmentInsertion(kind, start, end)
             onImageResizeRequested: pageStack.push(resizeImageDialog, { target: imageTarget })
             onImageRemoveRequested: notePage.requestImageRemoval(imageTarget, imageItem)
             onHeadingNotFound: notePage.notice = qsTr("Linked heading not found")
@@ -347,8 +348,8 @@ Page {
     }
 
     Component {
-        id: attachImageDialog
-        AttachImageDialog {
+        id: attachUrlDialog
+        AttachUrlDialog {
             document: noteDocument
             fileIndex: notePage.fileIndex
             onInsertionFailed: notePage.notice = message
@@ -363,12 +364,12 @@ Page {
     }
 
     Component {
-        id: vaultImagePicker
+        id: vaultFilePicker
         VaultBrowserPage {
-            vaultBrowserPageComponent: vaultImagePicker
-            imageSelectionMode: true
-            imageSelectionDocument: noteDocument
-            imageSelectionIndex: notePage.fileIndex
+            vaultBrowserPageComponent: vaultFilePicker
+            fileSelectionMode: true
+            fileSelectionDocument: noteDocument
+            fileSelectionIndex: notePage.fileIndex
         }
     }
 
@@ -380,7 +381,7 @@ Page {
             onSelectedContentPropertiesChanged: {
                 if (!insertionTarget || !selectedContentProperties || !selectedContentProperties.filePath)
                     return
-                notePage.insertSelectedImage(insertionTarget, selectedContentProperties.filePath)
+                notePage.insertSelectedAttachment(insertionTarget, selectedContentProperties.filePath)
                 insertionTarget = null
             }
         }

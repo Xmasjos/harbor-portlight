@@ -51,11 +51,12 @@ public:
     Q_INVOKABLE void reportImageStatus(const QString &destination, bool loaded);
     Q_INVOKABLE QVariantMap resolvePreviewLink(const QString &destination, QObject *fileIndex) const;
     Q_INVOKABLE QVariantMap listAttachmentEntries(const QString &folder, QObject *fileIndex) const;
-    Q_INVOKABLE QString externalImageUrl(const QString &source) const;
+    Q_INVOKABLE QString externalAttachmentUrl(const QString &source, bool embedImage) const;
     Q_INVOKABLE QString imageDestination(const QString &destination, bool wikiEmbed) const;
-    Q_INVOKABLE QString insertImage(int start, int end, const QString &expectedContents,
-                                    const QString &expectedPath, const QString &source,
-                                    const QString &kind, QObject *fileIndex);
+    Q_INVOKABLE QString insertAttachment(int start, int end, const QString &expectedContents,
+                                         const QString &expectedPath, const QString &source,
+                                         const QString &kind, QObject *fileIndex,
+                                         const QString &attachmentFolder, const QVariantMap &options);
     Q_INVOKABLE QString resizeImage(int start, int length, int imageIndex, const QString &expectedContents,
                                     const QString &expectedPath, int width, int height);
     Q_INVOKABLE QString removeImage(int start, int length, int imageIndex, const QString &expectedContents,

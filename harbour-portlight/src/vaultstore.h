@@ -13,6 +13,7 @@ public:
     QString vaultPath() const;
     void setVaultPath(const QString &vaultPath);
     QString folderPath(const QString &relativePath) const;
+    QString safeFilePath(const QString &relativePath) const;
     QString safeNotePath(const QString &relativePath) const;
     QString safeFolderPath(const QString &relativePath) const;
 

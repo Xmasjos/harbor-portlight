@@ -31,7 +31,7 @@ Item {
 
     signal sourceEditorRequested()
     signal imageActivated(string source, string label, string linkDestination, bool invert)
-    signal imageInsertionRequested(string kind, int start, int end)
+    signal attachmentInsertionRequested(string kind, int start, int end)
     signal imageResizeRequested(var imageTarget)
     signal imageRemoveRequested(var imageTarget, var imageItem)
     signal headingNotFound()
@@ -435,8 +435,8 @@ Item {
     function applyCommand(command) {
         if (!activeInput)
             return
-        var imageKind = ({ imageVault: "vault", imageGallery: "gallery", imageUrl: "external" })[command]
-        if (imageKind)
+        var attachmentKind = ({ attachVault: "vault", attachGallery: "gallery", attachUrl: "external" })[command]
+        if (attachmentKind)
             activeInput.flush()
         var draft = activeInput.committedText
         var start = activeInput.selectionStart
@@ -446,11 +446,11 @@ Item {
             end = toolbarSelection.end
         }
 
-        if (imageKind) {
+        if (attachmentKind) {
             var sourceStart = document.sourcePosition(activeInput.sourceStart, activeInput.sourceLength, start)
             var sourceEnd = document.sourcePosition(activeInput.sourceStart, activeInput.sourceLength, end)
             finishEditing()
-            imageInsertionRequested(imageKind, sourceStart, sourceEnd)
+            attachmentInsertionRequested(attachmentKind, sourceStart, sourceEnd)
             return
         }
 
@@ -476,17 +476,6 @@ Item {
             }
             activeInput.replaceRange(start, end, marker + selected + marker,
                          start + marker.length + padding, end + marker.length + padding)
-            return
-        }
-
-        if (command === "link") {
-            var label = draft.substring(start, end)
-            if (!label.length) {
-                activeInput.replaceRange(start, end, "[text](url)", start + 1, start + 5)
-            } else {
-                var urlStart = start + label.length + 3
-                activeInput.replaceRange(start, end, "[" + label + "](url)", urlStart, urlStart + 3)
-            }
             return
         }
 

@@ -7,23 +7,21 @@ Page {
     id: settingsPage
     property string statusText: ""
     readonly property var saveDelays: [0, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 30000]
-    property var vaultPaths: []
+    readonly property var vaultPaths: appWindow.registeredVaultPaths()
+    readonly property string settingsVaultPath: defaultVaultPath()
 
-    function vaultName(path) {
-        var clean = path.replace(/\\+$/, "").replace(/\/+$/, "")
-        return clean.substring(Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\")) + 1)
+    function defaultVaultPath() {
+        if (vaultPaths.indexOf(appWindow.vaultPath) >= 0) return appWindow.vaultPath
+        return vaultPaths.length ? vaultPaths[0] : ""
     }
 
     function selectedVaultPath() {
         var configured = appWindow.quickNoteVaultPath
         if (configured.length && vaultPaths.indexOf(configured) >= 0) return configured
-        if (vaultPaths.indexOf(appWindow.vaultPath) >= 0) return appWindow.vaultPath
-        return vaultPaths.length ? vaultPaths[0] : ""
+        return settingsVaultPath
     }
 
     Component.onCompleted: {
-        try { vaultPaths = JSON.parse(appWindow.registeredVaults) }
-        catch (error) { vaultPaths = [] }
         if (!appWindow.quickNoteVaultPath.length && vaultPaths.length > 1)
             appWindow.quickNoteVaultPath = selectedVaultPath()
     }
@@ -50,6 +48,14 @@ Page {
             width: settingsPage.width
             PageHeader { title: "Settings" }
 
+            ValueButton {
+                width: parent.width
+                visible: settingsPage.settingsVaultPath.length > 0
+                label: qsTr("Vault settings")
+                value: appWindow.vaultName(settingsPage.settingsVaultPath)
+                onClicked: appWindow.openVaultSettings(settingsPage.settingsVaultPath)
+            }
+
             SectionHeader { text: "Quick notes" }
             ComboBox {
                 id: quickNoteVaultSelector
@@ -59,7 +65,7 @@ Page {
                 menu: ContextMenu {
                     Repeater {
                         model: settingsPage.vaultPaths
-                        MenuItem { text: settingsPage.vaultName(modelData) }
+                        MenuItem { text: appWindow.vaultName(modelData) }
                     }
                 }
                 onCurrentIndexChanged: {
