@@ -28,6 +28,7 @@ Item {
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
     readonly property string transparentImage: "data:image/svg+xml;base64,"
             + Qt.btoa("<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>")
+    readonly property int imageDecodeLimit: Math.max(Screen.width, Screen.height)
 
     signal sourceEditorRequested()
     signal imageActivated(string source, string label, string linkDestination, bool invert)
@@ -179,18 +180,11 @@ Item {
 
     function openPendingRegion() {
         if (pendingHeading) {
-            var heading = pendingHeading.trim().toLowerCase()
+            var headingPosition = parser.headingPosition(pendingHeading)
             pendingHeading = ""
-            var headingRegions = parser.root.children
-            var found = false
-            for (var h = 0; h < headingRegions.length; ++h) {
-                if (containsHeading(headingRegions[h].children, heading)) {
-                    pendingAnchor = headingRegions[h].sourceStart
-                    found = true
-                    break
-                }
-            }
-            if (!found)
+            if (headingPosition >= 0)
+                pendingAnchor = headingPosition
+            else
                 headingNotFound()
         }
         if (pendingAnchor < 0)
@@ -211,18 +205,6 @@ Item {
         }
         if (activate && emptyNote)
             beginRegion(null)
-    }
-
-    function containsHeading(nodes, heading) {
-        for (var i = 0; i < nodes.length; ++i) {
-            var node = nodes[i]
-            if (node.type === "heading"
-                    && imageLabel(node.children || []).trim().toLowerCase() === heading)
-                return true
-            if (containsHeading(node.children || [], heading))
-                return true
-        }
-        return false
     }
 
     function focusMayHaveLeft() {
@@ -286,26 +268,14 @@ Item {
                 + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
     }
 
-    function imageLabel(nodes) {
-        var result = ""
-        for (var i = 0; i < nodes.length; ++i) {
-            var node = nodes[i]
-            if (node.type === "text")
-                result += node.text
-            else if (node.type === "softBreak" || node.type === "hardBreak")
-                result += " "
-            else
-                result += imageLabel(node.children || [])
-        }
-        return result
-    }
-
     function renderImage(node, images, listDepth, linkDestination) {
         var attributes = node.attributes
         var wikiEmbed = !!attributes.wikiEmbed
         var destination = attributes.destination
-        var parts = parser.imageLabelParts(wikiEmbed ? (attributes.sizeHint || "") : imageLabel(node.children || []))
-        var label = parts.caption
+        var dimensions = (attributes.sizeHint || "").split("x")
+        var width = Number(dimensions[0])
+        var height = Number(dimensions[1] || 0)
+        var label = attributes.caption
         if (wikiEmbed && !label)
             label = destination.substring(destination.lastIndexOf("/") + 1)
         var index = images.length
@@ -317,8 +287,8 @@ Item {
             linkDestination: linkDestination || "",
             invert: !!attributes.invert || /#invert$/.test(destination),
             label: label,
-            width: parts.width,
-            height: parts.height,
+            width: isFinite(width) && isFinite(height) ? width : 0,
+            height: isFinite(width) && isFinite(height) ? height : 0,
             listDepth: listDepth
         })
         return "<portlight-image-" + index + ">"
@@ -338,10 +308,6 @@ Item {
 
     function animatedImage(entry) {
         return /\.gif(?:[?#]|$)/i.test(entry.destination)
-    }
-
-    function overlaidImage(entry) {
-        return animatedImage(entry) || (entry.invert && Theme.colorScheme === Theme.LightOnDark)
     }
 
     function renderChildren(nodes, parentType, listDepth, images, strikeTaskText, linkDestination) {
@@ -642,13 +608,12 @@ Item {
                     var images = row.content.images
                     return row.content.markup.replace(/<portlight-image-(\d+)>/g, function(tag, index) {
                         var entry = images[Number(index)]
-                        var image = imageLoader.itemAt(Number(index))
+                        var overlay = imageOverlays.itemAt(Number(index))
+                        var image = overlay ? overlay.stillImage : null
                         if (image && image.status === Image.Ready && image.implicitWidth > 0) {
                             // Qt's rich text layout indents each list level by 40 pixels.
                             var size = preview.imageSize(image, entry, availableWidth)
-                            var source = preview.overlaidImage(entry) ? preview.transparentImage : entry.url
-                            var url = preview.escapeHtml(source).replace(/'/g, "&#39;")
-                            return "<a href='preview-image:" + index + "'><img src='" + url
+                            return "<a href='preview-image:" + index + "'><img src='" + preview.transparentImage
                                     + "' width='" + size.width + "' height='" + size.height + "'/></a>"
                         }
                         var label = entry.label
@@ -716,8 +681,10 @@ Item {
                             return
                         var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
                                 row.region.sourceLength, rendered.textDocument, rendered.positionAt(mouse.x, mouse.y))
+                        var overlay = imageOverlays.itemAt(index)
                         var target = preview.imageContextTarget(row.region, entry, index,
-                                                               imageLoader.itemAt(index), rendered.width, anchor)
+                                                               overlay ? overlay.stillImage : null,
+                                                               rendered.width, anchor)
                         if (target) {
                             row.contextImage = target
                             row.openMenu({})
@@ -727,26 +694,13 @@ Item {
             }
 
             Repeater {
-                id: imageLoader
+                id: imageOverlays
                 model: row.content.images
                 onItemAdded: ++row.imageRevision
                 onItemRemoved: ++row.imageRevision
-                delegate: Image {
-                    visible: false
-                    asynchronous: true
-                    source: modelData.url
-                    onStatusChanged: {
-                        if (status === Image.Ready || status === Image.Error)
-                            preview.document.reportImageStatus(modelData.destination, status === Image.Ready)
-                    }
-                }
-            }
-
-            Repeater {
-                id: imageOverlays
-                model: row.content.images
                 delegate: Item {
                     id: imageOverlay
+                    property alias stillImage: stillImage
                     property var entry: modelData
                     property bool animated: preview.animatedImage(entry)
                     property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
@@ -762,11 +716,29 @@ Item {
                     width: imageRect.width
                     height: imageRect.height
                     visible: !row.editing && width > 0 && height > 0
-                    Loader {
+                    Image {
+                        id: stillImage
                         anchors.fill: parent
-                        active: !row.editing && !!imageOverlay.entry.url && preview.overlaidImage(imageOverlay.entry)
+                        source: imageOverlay.entry.url
+                        sourceSize.width: preview.imageDecodeLimit
+                        sourceSize.height: preview.imageDecodeLimit
+                        fillMode: Image.Stretch
+                        asynchronous: true
+                        visible: !effects.item || effects.item.showStill
+                        onStatusChanged: {
+                            if (status === Image.Ready || status === Image.Error)
+                                preview.document.reportImageStatus(imageOverlay.entry.destination,
+                                                                   status === Image.Ready)
+                        }
+                    }
+                    Loader {
+                        id: effects
+                        anchors.fill: parent
+                        active: imageOverlay.visible && (imageOverlay.animated || imageOverlay.inverted)
                         sourceComponent: Component {
                             Item {
+                                property bool showStill: (!imageOverlay.animated || animation.status === Image.Error)
+                                                         && (!imageOverlay.inverted || inversion.status === ShaderEffect.Error)
                                 AnimatedImage {
                                     id: animation
                                     anchors.fill: parent
@@ -777,16 +749,6 @@ Item {
                                     playing: preview.pageActive && !row.editing
                                     // Network streams need cached frames to loop.
                                     cache: /^https?:/i.test(imageOverlay.entry.url)
-                                }
-                                Image {
-                                    id: stillImage
-                                    anchors.fill: parent
-                                    visible: (!imageOverlay.animated || animation.status === Image.Error)
-                                             && (!imageOverlay.inverted || inversion.status === ShaderEffect.Error)
-                                    source: !imageOverlay.animated || animation.status === Image.Error
-                                            ? imageOverlay.entry.url : ""
-                                    fillMode: Image.Stretch
-                                    asynchronous: true
                                 }
                                 ImageInversion {
                                     id: inversion

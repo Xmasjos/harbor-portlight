@@ -49,7 +49,7 @@ private:
     void requestDirectory(const QString &path);
     void startScan();
     void applySnapshot(const Snapshot &snapshot);
-    bool removeDirectory(const QString &path);
+    void removeDirectory(const QString &path);
     void retryIncomplete();
     bool ensureReady();
     void updateReady();
