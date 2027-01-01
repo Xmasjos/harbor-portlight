@@ -48,6 +48,13 @@ Page {
             width: settingsPage.width
             PageHeader { title: "Settings" }
 
+            SectionHeader { text: qsTr("Vault browser") }
+            TextSwitch {
+                text: qsTr("Show unsupported files")
+                automaticCheck: false
+                checked: appWindow.showUnsupportedFiles
+                onClicked: appWindow.showUnsupportedFiles = !appWindow.showUnsupportedFiles
+            }
             ValueButton {
                 width: parent.width
                 visible: settingsPage.settingsVaultPath.length > 0

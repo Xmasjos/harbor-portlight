@@ -4,6 +4,7 @@
 #include "vaultindex.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -17,6 +18,11 @@
 Q_LOGGING_CATEGORY(lcStorage, "portlight.storage")
 
 namespace {
+QVariantMap templateError(const QString &message)
+{
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
+}
+
 bool isWithinVault(const QString &root, const QString &path)
 {
     return !root.isEmpty() && (path == root || path.startsWith(root + QDir::separator()));
@@ -245,6 +251,69 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder, const Va
     return {{QStringLiteral("ok"), true}, {QStringLiteral("entries"), entries}};
 }
 
+QString VaultStore::templateFolderPath(const QString &relativeFolder) const
+{
+    if (m_vaultPath.isEmpty() || relativeFolder.isEmpty()
+            || relativeFolder != QDir::cleanPath(relativeFolder)
+            || QDir::isAbsolutePath(relativeFolder))
+        return QString();
+
+    const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
+    const QString resolved = folderPath(relativeFolder);
+    if (resolved.isEmpty() || !QDir(resolved).isReadable())
+        return QString();
+    if (relativeFolder == QLatin1String("."))
+        return resolved == root ? resolved : QString();
+
+    const QStringList parts = relativeFolder.split(QLatin1Char('/'));
+    for (const QString &part : parts) {
+        if (part.startsWith(QLatin1Char('.')))
+            return QString();
+    }
+    return resolved == QDir(root).filePath(relativeFolder) ? resolved : QString();
+}
+
+QVariantMap VaultStore::listTemplates(const QString &relativeFolder) const
+{
+    const QString folder = templateFolderPath(relativeFolder);
+    if (folder.isEmpty())
+        return templateError(QStringLiteral("Template folder is unavailable"));
+
+    QStringList paths;
+    const QDir root(folder);
+    QDirIterator entries(folder, QDir::Files | QDir::Readable | QDir::NoSymLinks,
+                         QDirIterator::Subdirectories);
+    while (entries.hasNext()) {
+        entries.next();
+        if (VaultFileUtils::isMarkdownFile(entries.fileInfo()))
+            paths.append(root.relativeFilePath(entries.filePath()));
+    }
+    paths.sort(Qt::CaseInsensitive);
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("paths"), paths}};
+}
+
+QVariantMap VaultStore::readTemplate(const QString &relativeFolder, const QString &relativePath) const
+{
+    const QString folder = templateFolderPath(relativeFolder);
+    if (folder.isEmpty())
+        return templateError(QStringLiteral("Template folder is unavailable"));
+    if (relativePath.isEmpty() || relativePath != QDir::cleanPath(relativePath)
+            || QDir::isAbsolutePath(relativePath))
+        return templateError(QStringLiteral("Invalid template path"));
+    const QStringList parts = relativePath.split(QLatin1Char('/'));
+    for (const QString &part : parts) {
+        if (part.startsWith(QLatin1Char('.')))
+            return templateError(QStringLiteral("Invalid template path"));
+    }
+
+    const QString path = QDir(relativeFolder).filePath(relativePath);
+    const QString resolved = safeFilePath(path);
+    if (resolved.isEmpty() || resolved != QDir(folder).filePath(relativePath)
+            || !VaultFileUtils::isMarkdownFile(QFileInfo(resolved)))
+        return templateError(QStringLiteral("Template is unavailable"));
+    return readNote(path);
+}
+
 QVariantMap VaultStore::readNote(const QString &relativePath) const
 {
     const QString path = resolveSafeNotePath(m_vaultPath, relativePath);
@@ -376,7 +445,8 @@ QVariantMap VaultStore::createNote(const QString &relativePath, const QString &c
     if (path.isEmpty() || QFileInfo(path).suffix().isEmpty()) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Invalid note path")}};
     }
-    if (QFileInfo::exists(path)) {
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
     }
     QSaveFile file(path);

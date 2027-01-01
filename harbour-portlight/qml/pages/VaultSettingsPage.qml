@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 
 Page {
     id: vaultSettingsPage
@@ -8,6 +9,8 @@ Page {
     readonly property var vaultPaths: appWindow.registeredVaultPaths()
     readonly property var attachmentPreferences: appWindow.attachmentPreferences(vaultRoot)
     readonly property var attachmentLocations: ["root", "note", "subfolder", "vaultFolder"]
+    readonly property string templateFolder: appWindow.templateFolder(vaultRoot)
+    property string templateFolderError: ""
 
     function saveVaultName() {
         if (vaultNameField.text === appWindow.vaultName(vaultRoot)) return
@@ -20,6 +23,7 @@ Page {
         vaultNameField.focus = false
         saveVaultName()
         vaultRoot = path
+        templateFolderError = ""
         vaultNameField.text = appWindow.vaultName(vaultRoot)
     }
 
@@ -123,8 +127,62 @@ Page {
                     initialFolder: value
                 })
             }
+
+            SectionHeader { text: qsTr("Templates") }
+            ValueButton {
+                width: parent.width
+                label: qsTr("Template folder")
+                value: {
+                    var folder = vaultSettingsPage.templateFolder
+                    if (folder === ".") return qsTr("Vault root")
+                    return folder || qsTr("None")
+                }
+                onClicked: pageStack.push(templateFolderPicker, { vaultRoot: vaultSettingsPage.vaultRoot })
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: vaultSettingsPage.templateFolder.length > 0
+                text: qsTr("Clear template folder")
+                onClicked: {
+                    appWindow.setTemplateFolder(vaultSettingsPage.vaultRoot, "")
+                    vaultSettingsPage.templateFolderError = ""
+                }
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: text.length > 0
+                color: Theme.highlightColor
+                wrapMode: Text.Wrap
+                text: vaultSettingsPage.templateFolderError
+            }
         }
         VerticalScrollDecorator {}
+    }
+
+    Component {
+        id: templateFolderPicker
+        FolderPickerDialog {
+            property string vaultRoot
+            title: qsTr("Choose template folder")
+            path: vaultRoot
+            onAccepted: {
+                var root = vaultRoot.replace(/\/+$/, "")
+                var selected = selectedPath.replace(/\/+$/, "")
+                var relative = ""
+                if (selected === root)
+                    relative = "."
+                else if (selected.indexOf(root + "/") === 0)
+                    relative = selected.substring(root.length + 1)
+
+                if (!relative || !vault.isTemplateFolder(vaultRoot, relative)) {
+                    vaultSettingsPage.templateFolderError = qsTr("Choose an accessible folder inside this vault")
+                    return
+                }
+                appWindow.setTemplateFolder(vaultRoot, relative)
+                vaultSettingsPage.templateFolderError = ""
+            }
+        }
     }
 
     Component {

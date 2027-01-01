@@ -147,6 +147,31 @@ QVariantMap VaultBackend::readNote(const QString &relativePath) const
     return m_store.readNote(relativePath);
 }
 
+bool VaultBackend::isTemplateFolder(const QString &vaultPath, const QString &folder) const
+{
+    return !VaultStore(vaultPath).templateFolderPath(folder).isEmpty();
+}
+
+int VaultBackend::listTemplatesAsync(const QString &vaultPath, const QString &folder)
+{
+    const int requestId = ++m_templateRequestId;
+    auto watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId]() {
+        emit templatesListed(requestId, watcher->result());
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run([vaultPath, folder]() {
+        return VaultStore(vaultPath).listTemplates(folder);
+    }));
+    return requestId;
+}
+
+QVariantMap VaultBackend::readTemplate(const QString &vaultPath, const QString &folder,
+                                       const QString &path) const
+{
+    return VaultStore(vaultPath).readTemplate(folder, path);
+}
+
 void VaultBackend::readNoteAsync(const QString &relativePath, int requestId)
 {
     const QString vaultPath = m_store.vaultPath();

@@ -21,6 +21,7 @@ Item {
     property int pendingAnchor: -1
     property bool pendingEdit: false
     property var toolbarSelection: null
+    property var lastSourceSelection: null
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
@@ -84,6 +85,24 @@ Item {
         return row >= 0 && row < regions.length ? regions[row].sourceStart : 0
     }
 
+    function sourceSelection() {
+        if (activeInput)
+            return activeInput.sourceSelection()
+        if (lastSourceSelection && lastSourceSelection.contents === document.editorContents)
+            return lastSourceSelection
+        var position = sourcePosition()
+        return { start: position, end: position }
+    }
+
+    function replaceSourceSelection(range, text) {
+        finishEditing()
+        var length = document.applyEditorText(range.start, range.end - range.start, text)
+        if (length < 0) return false
+        var position = range.start + length
+        lastSourceSelection = { start: position, end: position, contents: document.editorContents }
+        return true
+    }
+
     function finishEditing(keepPending) {
         if (!keepPending) {
             pendingAnchor = -1
@@ -92,6 +111,10 @@ Item {
         if (!editing)
             return
         flush()
+        if (activeInput) {
+            lastSourceSelection = activeInput.sourceSelection()
+            lastSourceSelection.contents = document.editorContents
+        }
         activeInput = null
         activeRegionId = -1
         toolbarSelection = null

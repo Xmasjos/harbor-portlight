@@ -32,6 +32,10 @@ public:
     Q_INVOKABLE QVariantMap listBrowserEntries(const QString &relativeFolder) const;
     Q_INVOKABLE void searchNotesAsync(const QString &query, int requestId);
     Q_INVOKABLE QVariantMap readNote(const QString &relativePath) const;
+    Q_INVOKABLE bool isTemplateFolder(const QString &vaultPath, const QString &folder) const;
+    Q_INVOKABLE int listTemplatesAsync(const QString &vaultPath, const QString &folder);
+    Q_INVOKABLE QVariantMap readTemplate(const QString &vaultPath, const QString &folder,
+                                        const QString &path) const;
     Q_INVOKABLE void readNoteAsync(const QString &relativePath, int requestId);
     Q_INVOKABLE QString imageUrl(const QString &relativePath) const;
     Q_INVOKABLE QString resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const;
@@ -58,12 +62,14 @@ private:
     VaultWatchController m_watchController;
     QHash<QString, VaultIndex *> m_indexes;
     QHash<VaultIndex *, int> m_indexUsers;
+    int m_templateRequestId = 0;
 
 signals:
     void folderChanged();
     void noteChanged(const QString &relativePath);
     void searchNotesCompleted(int requestId, const QString &query, const QVariantMap &result);
     void readNoteCompleted(int requestId, const QString &relativePath, const QVariantMap &result);
+    void templatesListed(int requestId, const QVariantMap &result);
     void vaultPathChanged();
 };
 

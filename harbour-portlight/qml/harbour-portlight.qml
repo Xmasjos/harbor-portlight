@@ -88,6 +88,30 @@ ApplicationWindow {
         persistedSettings.attachmentSettings = JSON.stringify(settings)
     }
 
+    function templateFolder(vaultRoot) {
+        var folder = settingsMap(persistedSettings.templateFolders)[vaultRoot]
+        return typeof folder === "string" ? folder : ""
+    }
+
+    function setTemplateFolder(vaultRoot, folder) {
+        if (!vaultRoot.length) return
+        var folders = settingsMap(persistedSettings.templateFolders)
+        if (folder.length)
+            folders[vaultRoot] = folder
+        else
+            delete folders[vaultRoot]
+        persistedSettings.templateFolders = JSON.stringify(folders)
+    }
+
+    function chooseTemplate(vaultRoot, title, applyTemplate) {
+        pageStack.push(Qt.resolvedUrl("pages/TemplatePickerPage.qml"), {
+            vaultRoot: vaultRoot,
+            templateFolder: templateFolder(vaultRoot),
+            pickerTitle: title,
+            applyTemplate: applyTemplate
+        })
+    }
+
     // A leading slash refers to the vault root, not the filesystem root.
     function attachmentFolder(vaultRoot) {
         var preferences = attachmentPreferences(vaultRoot)
@@ -144,6 +168,7 @@ ApplicationWindow {
         property string quickNoteVaultPath: ""
         property string vaultNames: "{}"
         property string attachmentSettings: "{}"
+        property string templateFolders: "{}"
     }
 
     function openQuickCapture() {

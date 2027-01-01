@@ -2,6 +2,7 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import "../components"
+import "../components/NoteTemplates.js" as NoteTemplates
 
 Page {
     allowedOrientations: Orientation.All
@@ -18,6 +19,8 @@ Page {
     property var fileSelectionDocument: null
     property var fileSelectionIndex: null
     property int searchRequestId: 0
+    property string pendingTemplateNote: ""
+    property string pendingTemplateVault: ""
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
             : (appWindow.vaultName(vault.vaultPath) || "Obsidian notes")
@@ -119,6 +122,46 @@ Page {
         }
     }
 
+    function chooseTemplate() {
+        var root = vault.vaultPath
+        var folder = currentFolder
+        appWindow.chooseTemplate(root, qsTr("Create from template"),
+            function(path, content) {
+                if (vault.vaultPath !== root)
+                    return qsTr("The active vault changed")
+
+                var now = new Date()
+                var title = NoteTemplates.initialTitle(path, now)
+                if (!title)
+                    return qsTr("The template produces an invalid note filename")
+
+                var prefix = folder ? folder + "/" : ""
+                var created = appWindow.createNoteWithUniqueName(function(suffix) {
+                    return prefix + title + (suffix ? " " + suffix : "") + ".md"
+                }, function(destination) {
+                    var finalTitle = NoteTemplates.titleFromFilename(destination)
+                    return vault.createNote(destination, NoteTemplates.expand(content, finalTitle, now))
+                })
+                if (!created.result.ok)
+                    return created.result.error
+                vaultBrowserPage.pendingTemplateVault = root
+                vaultBrowserPage.pendingTemplateNote = created.path
+                return ""
+            })
+    }
+
+    Timer {
+        interval: 50
+        repeat: true
+        running: vaultBrowserPage.pendingTemplateNote.length > 0
+        onTriggered: {
+            if (pageStack.currentPage !== vaultBrowserPage || pageStack.busy) return
+            var path = vaultBrowserPage.pendingTemplateNote
+            vaultBrowserPage.pendingTemplateNote = ""
+            appWindow.openVaultNote(vaultBrowserPage.pendingTemplateVault, path, true)
+        }
+    }
+
     function parentFolder(path) {
         var slash = path.lastIndexOf("/")
         return slash < 0 ? "" : path.substring(0, slash)
@@ -173,14 +216,6 @@ Page {
                 onClicked: pageStack.push(settingsPage)
             }
             MenuItem {
-                text: appWindow.showUnsupportedFiles ? "Hide unsupported files" : "Show unsupported files"
-                visible: !vaultBrowserPage.fileSelectionMode
-                onClicked: {
-                    appWindow.showUnsupportedFiles = !appWindow.showUnsupportedFiles
-                    if (!vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
-                }
-            }
-            MenuItem {
                 text: "Create folder"
                 visible: !vaultBrowserPage.fileSelectionMode
                 onClicked: vaultBrowserPage.askPath("New folder", "", "Folder name or vault path", function(name, dialog) {
@@ -189,6 +224,12 @@ Page {
                     if (result.ok) dialog.acceptDestinationInstance.refreshFolder()
                     else dialog.returnToSource(result.error)
                 }, vaultBrowserPageComponent, "folder", { currentFolder: vaultBrowserPage.currentFolder })
+            }
+            MenuItem {
+                text: qsTr("Create from template")
+                visible: !vaultBrowserPage.fileSelectionMode
+                         && appWindow.templateFolder(vault.vaultPath).length > 0
+                onClicked: vaultBrowserPage.chooseTemplate()
             }
             MenuItem {
                 text: "Create note"
@@ -599,7 +640,9 @@ Page {
         target: appWindow
         onConfigurationReadyChanged: if (appWindow.configurationReady && vaultBrowserPage.visible) vaultBrowserPage.enterPage()
         onShowUnsupportedFilesChanged: {
-            if (vaultBrowserPage.visible && !vaultBrowserPage.searchActive) vaultBrowserPage.refreshFolder(true)
+            if (vaultBrowserPage.fileSelectionMode || vaultBrowserPage.searchActive) return
+            vaultBrowserPage.refreshPending = true
+            if (vaultBrowserPage.status === PageStatus.Active) refreshTimer.restart()
         }
     }
 }

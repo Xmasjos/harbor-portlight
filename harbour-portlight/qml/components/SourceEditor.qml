@@ -12,6 +12,7 @@ TextArea {
 
     placeholderText: qsTr("Write your Markdown here")
     inputMethodHints: Qt.ImhNoAutoUppercase
+    Component.onCompleted: editor.persistentSelection = true
 
     function startEditing(start, length, cursorAt) {
         initialized = false
@@ -39,6 +40,13 @@ TextArea {
 
     function sourcePosition() {
         return document.sourcePosition(sourceStart, sourceLength, cursorPosition)
+    }
+
+    function sourceSelection() {
+        return {
+            start: document.sourcePosition(sourceStart, sourceLength, selectionStart),
+            end: document.sourcePosition(sourceStart, sourceLength, selectionEnd)
+        }
     }
 
     function replaceRange(start, end, replacement, selectionStart, selectionEnd) {

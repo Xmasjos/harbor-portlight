@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import harbour.portlight 1.0
 import "../components"
+import "../components/NoteTemplates.js" as NoteTemplates
 
 Page {
     id: notePage
@@ -26,6 +27,29 @@ Page {
     function flush() {
         if (surface.item)
             surface.item.flush()
+    }
+
+    function chooseTemplate() {
+        flush()
+        var editor = surface.item
+        if (!editor || editor.composing || noteDocument.conflict) return
+        var range = editor.sourceSelection()
+        var contents = noteDocument.editorContents
+        var path = noteDocument.relativePath
+        appWindow.chooseTemplate(noteVault, qsTr("Insert template"),
+            function(templatePath, content) {
+                if (surface.item !== editor || noteDocument.conflict
+                        || noteDocument.editorContents !== contents || noteDocument.relativePath !== path)
+                    return qsTr("The note changed. Reopen the picker to insert the template.")
+
+                var title = NoteTemplates.titleFromFilename(path)
+                var text = NoteTemplates.expand(content, title, new Date())
+                        .replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
+                // An empty template leaves the current selection intact.
+                if (text && !editor.replaceSourceSelection(range, text))
+                    return qsTr("Unable to insert template")
+                return ""
+            })
     }
 
     function beginAttachmentInsertion(kind, start, end) {
@@ -231,8 +255,16 @@ Page {
             }
             MenuItem {
                 text: qsTr("Save")
+                visible: noteDocument.ready && !noteDocument.conflict
                 enabled: noteDocument.modified && !noteDocument.busy && !noteDocument.conflict
                 onClicked: notePage.save()
+            }
+            MenuItem {
+                text: qsTr("Insert template")
+                visible: noteDocument.ready && !noteDocument.conflict
+                         && appWindow.templateFolder(notePage.noteVault).length > 0
+                enabled: !noteDocument.loading && !!surface.item
+                onClicked: notePage.chooseTemplate()
             }
             MenuItem {
                 text: qsTr("Save draft as a copy")
@@ -411,6 +443,17 @@ Page {
 
             function sourcePosition() {
                 return sourceInput.sourcePosition()
+            }
+
+            function sourceSelection() {
+                return sourceInput.sourceSelection()
+            }
+
+            function replaceSourceSelection(range, text) {
+                var start = noteDocument.editorPosition(range.start)
+                var end = noteDocument.editorPosition(range.end)
+                var cursor = start + text.length
+                return sourceInput.replaceRange(start, end, text, cursor, cursor)
             }
 
             SourceEditor {
