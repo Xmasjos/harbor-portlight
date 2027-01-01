@@ -2,4 +2,11 @@
     <qresource prefix="/">
         <file>assets/portlight.svg</file>
     </qresource>
+    <qresource prefix="/demo-vault">
+        <file alias="Welcome.md">assets/demo-vault/Welcome.md</file>
+        <file alias="Preview editor.md">assets/demo-vault/Preview editor.md</file>
+        <file alias="Linked note.md">assets/demo-vault/Linked note.md</file>
+        <file alias="Attachments/Example.png">assets/demo-vault/Attachments/Example.png</file>
+        <file alias="Attachments/Animation.gif">assets/demo-vault/Attachments/Animation.gif</file>
+    </qresource>
 </RCC>

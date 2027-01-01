@@ -28,6 +28,8 @@ Portlight offers two ways to edit the same note. **Source** edits the whole Mark
 
 ## Acceptance checks
 
+The [demo vault fixture](harbour-portlight/assets/demo-vault) contains sample notes and offline attachments for manual regression checks. Copy the entire folder to a disposable vault to exercise it manually. Update `Preview editor.md` when supported Markdown or preview interactions change. The image examples exercise the preview image support, and the ordinary note links serve as source fixtures for future navigation support.
+
 - Open an existing note, create an empty one from the vault browser, and create a Quick note. Edit in either mode, save, reopen, and verify the source.
 - On the Sailfish device, test the on-screen keyboard with prediction enabled. With no selection or pending autocorrection, verify that Backspace removes the intended character and preserves the preceding space or Markdown marker. Test near `*` and with Unicode, across multiple regions, and after using the toolbar. Verify cursor, selection, and undo within the active input.
 - Tap a region and type, then tap between regions or below the note. Verify that a blank-space tap closes the region and that tapping another region opens it. Try a toolbar tap and a press-and-hold option with text selected. Verify that the command uses the selection, keeps the keyboard open, and leaves the region editable. Dismiss the keyboard with pending composition and verify the edit is preserved and the rendered view returns, then reopen the region and try navigating back.
