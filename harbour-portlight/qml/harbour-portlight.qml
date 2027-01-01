@@ -35,11 +35,12 @@ ApplicationWindow {
         return { path: path, result: result }
     }
 
-    function openVaultNote(vaultRoot, relativePath, openInSourceEditor) {
+    function openVaultNote(vaultRoot, relativePath, openInSourceEditor, heading) {
         currentNote = relativePath
         pageStack.push(notePage, {
             noteVault: vaultRoot,
             notePath: relativePath,
+            noteHeading: heading || "",
             usePreview: !openInSourceEditor,
             focusSourceOnOpen: !!openInSourceEditor
         })

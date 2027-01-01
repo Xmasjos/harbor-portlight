@@ -66,6 +66,7 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/RichTextArea.qml \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
+    qml/components/ImageInversion.qml \
     qml/components/MarkdownKeyboardToolbar.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \

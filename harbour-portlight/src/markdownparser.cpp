@@ -3,6 +3,7 @@
 
 #include <md4c.h>
 #include <QByteArray>
+#include <QAbstractTextDocumentLayout>
 #include <QFutureWatcher>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
@@ -11,6 +12,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QVector>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -218,7 +220,9 @@ void appendNormalText(ParseState &state, const char *text, int size, const QStri
     while (matches.hasNext()) {
         const auto match = matches.next();
         const QString destination = match.captured(1).trimmed();
-        if (!VaultFileUtils::isImageFile(QFileInfo(destination)))
+        const bool invert = destination.endsWith(QLatin1String("#invert"));
+        const QString imagePath = invert ? destination.left(destination.size() - 7) : destination;
+        if (!VaultFileUtils::isImageFile(QFileInfo(imagePath)))
             continue;
 
         const QString leading = decoded.mid(previous, match.capturedStart() - previous);
@@ -228,7 +232,8 @@ void appendNormalText(ParseState &state, const char *text, int size, const QStri
         Node image;
         image.type = QStringLiteral("image");
         image.attributes.insert(QStringLiteral("wikiEmbed"), true);
-        image.attributes.insert(QStringLiteral("destination"), destination);
+        image.attributes.insert(QStringLiteral("destination"), imagePath);
+        image.attributes.insert(QStringLiteral("invert"), invert);
         image.attributes.insert(QStringLiteral("sizeHint"), match.captured(2).trimmed());
         state.stack.last().children.append(image);
 
@@ -448,7 +453,7 @@ int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *qui
                 const auto fragment = it.fragment();
                 if (fragment.position() >= position)
                     break;
-                if (fragment.charFormat().anchorHref() != QLatin1String("preview-image:"))
+                if (!fragment.charFormat().anchorHref().startsWith(QLatin1String("preview-image:")))
                     beforeTap += fragment.text().left(position - fragment.position());
             }
         }
@@ -475,6 +480,37 @@ int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *qui
     if (next != end && (next == first || !afterText))
         return *next;
     return *(next - 1) + 1;
+}
+
+QRectF MarkdownParser::previewImageRect(QObject *quickDocument, int imageIndex) const
+{
+    const auto quick = qobject_cast<QQuickTextDocument *>(quickDocument);
+    if (!quick)
+        return QRectF();
+    QTextDocument *document = quick->textDocument();
+    const QString anchor = QStringLiteral("preview-image:") + QString::number(imageIndex);
+    for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat format = fragment.charFormat();
+            if (format.anchorHref() != anchor || !format.isImageFormat())
+                continue;
+            const QTextImageFormat image = format.toImageFormat();
+            const QRectF blockRect = document->documentLayout()->blockBoundingRect(block);
+            const QTextLayout *layout = block.layout();
+            if (!layout)
+                return QRectF();
+            const int position = fragment.position() - block.position();
+            const QTextLine line = layout->lineForTextPosition(position);
+            if (!line.isValid())
+                return QRectF();
+            const qreal left = qMin(line.cursorToX(position), line.cursorToX(position + 1));
+            return QRectF(blockRect.left() + left,
+                          blockRect.top() + line.y() + line.ascent() - image.height(),
+                          image.width(), image.height());
+        }
+    }
+    return QRectF();
 }
 
 void MarkdownParser::setSource(const QString &source)

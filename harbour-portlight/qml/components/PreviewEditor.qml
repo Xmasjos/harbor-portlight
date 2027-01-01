@@ -11,6 +11,8 @@ Item {
     property bool loadRemoteImages: true
     property bool pageActive: true
     property int initialSourcePosition: -1
+    property string initialHeading: ""
+    property string pendingHeading: ""
     property int activeRegionId: -1
     property var activeInput: null
     property int editStart: 0
@@ -24,11 +26,16 @@ Item {
     readonly property bool emptyNote: document && document.editorContents.length === 0
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
+    readonly property string transparentImage: "data:image/svg+xml;base64,"
+            + Qt.btoa("<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>")
 
     signal sourceEditorRequested()
+    signal imageActivated(string source, string label, string linkDestination, bool invert)
+    signal headingNotFound()
 
     function start() {
         pendingAnchor = initialSourcePosition
+        pendingHeading = initialHeading
         pendingEdit = false
         refresh()
         if (!parser.parsing)
@@ -131,6 +138,21 @@ Item {
     }
 
     function openPendingRegion() {
+        if (pendingHeading) {
+            var heading = pendingHeading.trim().toLowerCase()
+            pendingHeading = ""
+            var headingRegions = parser.root.children
+            var found = false
+            for (var h = 0; h < headingRegions.length; ++h) {
+                if (containsHeading(headingRegions[h].children, heading)) {
+                    pendingAnchor = headingRegions[h].sourceStart
+                    found = true
+                    break
+                }
+            }
+            if (!found)
+                headingNotFound()
+        }
         if (pendingAnchor < 0)
             return
         var anchor = pendingAnchor
@@ -149,6 +171,18 @@ Item {
         }
         if (activate && emptyNote)
             beginRegion(null)
+    }
+
+    function containsHeading(nodes, heading) {
+        for (var i = 0; i < nodes.length; ++i) {
+            var node = nodes[i]
+            if (node.type === "heading"
+                    && imageLabel(node.children || []).trim().toLowerCase() === heading)
+                return true
+            if (containsHeading(node.children || [], heading))
+                return true
+        }
+        return false
     }
 
     function focusMayHaveLeft() {
@@ -226,12 +260,22 @@ Item {
         return result
     }
 
-    function renderImage(node, images, listDepth) {
+    function renderImage(node, images, listDepth, linkDestination) {
         var attributes = node.attributes
         var wikiEmbed = !!attributes.wikiEmbed
         var destination = attributes.destination
         var label = imageLabel(node.children || []).trim()
-        var size = /^(\d+)(?:x(\d+))?$/.exec(attributes.sizeHint || "")
+        var sizeText = wikiEmbed ? (attributes.sizeHint || "") : label
+        var labeledSize = /^(.*)\|([1-9]\d*(?:x[1-9]\d*)?)$/.exec(sizeText)
+        if (labeledSize) {
+            label = labeledSize[1].trim()
+            sizeText = labeledSize[2]
+        }
+        var size = /^([1-9]\d*)(?:x([1-9]\d*))?$/.exec(sizeText)
+        if (size && (!isFinite(Number(size[1])) || (size[2] && !isFinite(Number(size[2])))))
+            size = null
+        if (!wikiEmbed && size && !labeledSize)
+            label = ""
         if (wikiEmbed && !label)
             label = attributes.sizeHint && !size ? attributes.sizeHint
                    : destination.substring(destination.lastIndexOf("/") + 1)
@@ -239,6 +283,8 @@ Item {
         images.push({
             url: document.previewImageUrl(destination, wikiEmbed, loadRemoteImages, fileIndex),
             destination: destination,
+            linkDestination: linkDestination || "",
+            invert: !!attributes.invert || /#invert$/.test(destination),
             label: label,
             width: size ? Number(size[1]) : 0,
             height: size ? Number(size[2]) || 0 : 0,
@@ -247,18 +293,38 @@ Item {
         return "<portlight-image-" + index + ">"
     }
 
-    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText) {
+    function imageSize(image, entry, availableWidth) {
+        var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
+        var requestedWidth = entry.width || image.implicitWidth
+        var width = Math.min(maxWidth, requestedWidth)
+        var height = entry.height ? entry.height * (width / requestedWidth)
+                                  : image.implicitHeight * (width / image.implicitWidth)
+        return {
+            width: Math.max(1, Math.round(width)),
+            height: Math.max(1, Math.round(height))
+        }
+    }
+
+    function animatedImage(entry) {
+        return /\.gif(?:[?#]|$)/i.test(entry.destination)
+    }
+
+    function overlaidImage(entry) {
+        return animatedImage(entry) || (entry.invert && Theme.colorScheme === Theme.LightOnDark)
+    }
+
+    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText, linkDestination) {
         var result = ""
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i]
             var content = renderNode(node, parentType, listDepth, images,
-                                     strikeTaskText && node.type === "paragraph")
+                                     strikeTaskText && node.type === "paragraph", linkDestination)
             result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
         }
         return result
     }
 
-    function renderNode(node, parentType, listDepth, images, strikeParagraph) {
+    function renderNode(node, parentType, listDepth, images, strikeParagraph, linkDestination) {
         if (node.type === "text")
             return escapeHtml(node.text)
         if (node.type === "hardBreak" || node.type === "softBreak")
@@ -266,13 +332,15 @@ Item {
         if (node.type === "thematicBreak")
             return "<hr/>"
         if (node.type === "image")
-            return renderImage(node, images, listDepth)
+            return renderImage(node, images, listDepth, linkDestination)
 
         var attributes = node.attributes || {}
         var isTask = node.type === "listItem" && attributes.task
         var isList = node.type === "orderedList" || node.type === "unorderedList"
+        if (node.type === "link")
+            linkDestination = attributes.destination
         var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), images,
-                                     isTask && attributes.checked)
+                                     isTask && attributes.checked, linkDestination)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
         var tags = {
@@ -507,22 +575,21 @@ Item {
                         var image = imageLoader.itemAt(Number(index))
                         if (image && image.status === Image.Ready && image.implicitWidth > 0) {
                             // Qt's rich text layout indents each list level by 40 pixels.
-                            var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
-                            var scale = Math.min(1, maxWidth / image.implicitWidth,
-                                                 (entry.width || maxWidth) / image.implicitWidth)
-                            if (entry.height && image.implicitHeight > 0)
-                                scale = Math.min(scale, entry.height / image.implicitHeight)
-                            var imageWidth = Math.max(1, Math.floor(image.implicitWidth * scale))
-                            var imageHeight = Math.max(1, Math.round(image.implicitHeight * scale))
-                            var url = preview.escapeHtml(entry.url).replace(/'/g, "&#39;")
-                            return "<img src='" + url + "' width='" + imageWidth
-                                    + "' height='" + imageHeight + "'/>"
+                            var size = preview.imageSize(image, entry, availableWidth)
+                            var source = preview.overlaidImage(entry) ? preview.transparentImage : entry.url
+                            var url = preview.escapeHtml(source).replace(/'/g, "&#39;")
+                            return "<a href='preview-image:" + index + "'><img src='" + url
+                                    + "' width='" + size.width + "' height='" + size.height + "'/></a>"
                         }
                         var label = entry.label
+                        if (image && image.status === Image.Error) {
+                            var unavailable = qsTr("Image unavailable or unsupported")
+                            label = label ? unavailable + ": " + label : unavailable
+                        }
                         if (!label)
                             label = image && image.status === Image.Loading
                                     ? qsTr("Loading image…") : qsTr("Image unavailable")
-                        return "<a href='preview-image:' style='text-decoration:none;color:"
+                        return "<a href='preview-image:" + index + "' style='text-decoration:none;color:"
                                 + Theme.secondaryColor + "'>" + preview.escapeHtml(label) + "</a>"
                     })
                 }
@@ -535,18 +602,40 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
+                    property bool held: false
+                    onPressed: held = false
+                    function editRegion(x, y) {
+                        if (parser.parsing)
+                            return
+                        var position = rendered.positionAt(x, y)
+                        var children = row.region.children
+                        var preformatted = children.length === 1 && children[0].type === "codeBlock"
+                        var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
+                                row.region.sourceLength, rendered.textDocument, position, preformatted)
+                        preview.selectRegion(row.region, anchor)
+                    }
+
                     onClicked: {
-                        var task = /^task:(\d+)$/.exec(rendered.linkAt(mouse.x, mouse.y))
+                        if (held)
+                            return
+                        var link = rendered.linkAt(mouse.x, mouse.y)
+                        var task = /^task:(\d+)$/.exec(link)
+                        var image = /^preview-image:(\d+)$/.exec(link)
                         if (task) {
                             preview.toggleTask(row.region, Number(task[1]))
-                        } else if (!parser.parsing) {
-                            var position = rendered.positionAt(mouse.x, mouse.y)
-                            var children = row.region.children
-                            var preformatted = children.length === 1 && children[0].type === "codeBlock"
-                            var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
-                                    row.region.sourceLength, rendered.textDocument, position, preformatted)
-                            preview.selectRegion(row.region, anchor)
+                        } else if (image && !parser.parsing) {
+                            var entry = row.content.images[Number(image[1])]
+                            if (entry && (entry.url || entry.linkDestination))
+                                preview.imageActivated(entry.url, entry.label, entry.linkDestination, entry.invert)
+                            else
+                                editRegion(mouse.x, mouse.y)
+                        } else {
+                            editRegion(mouse.x, mouse.y)
                         }
+                    }
+                    onPressAndHold: {
+                        held = true
+                        editRegion(mouse.x, mouse.y)
                     }
                 }
             }
@@ -563,6 +652,79 @@ Item {
                     onStatusChanged: {
                         if (status === Image.Ready || status === Image.Error)
                             preview.document.reportImageStatus(modelData.destination, status === Image.Ready)
+                    }
+                }
+            }
+
+            Repeater {
+                model: row.content.images
+                delegate: Loader {
+                    id: animationLoader
+                    property var entry: modelData
+                    property bool animated: preview.animatedImage(entry)
+                    property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
+                    property rect imageRect: {
+                        var text = rendered.text
+                        var layoutWidth = rendered.width
+                        var layoutHeight = rendered.height
+                        var revision = row.imageRevision
+                        return parser.previewImageRect(rendered.textDocument, index)
+                    }
+                    x: rendered.x + imageRect.x
+                    y: rendered.y + imageRect.y
+                    width: imageRect.width
+                    height: imageRect.height
+                    active: !row.editing && !!entry.url && preview.overlaidImage(entry)
+                    visible: active && width > 0 && height > 0
+                    sourceComponent: Component {
+                        Item {
+                            AnimatedImage {
+                                id: animation
+                                anchors.fill: parent
+                                visible: animationLoader.animated && status !== Image.Error
+                                         && (!animationLoader.inverted || inversion.status === ShaderEffect.Error)
+                                source: animationLoader.animated ? animationLoader.entry.url : ""
+                                fillMode: Image.Stretch
+                                playing: preview.pageActive && !row.editing
+                                // Network streams need cached frames to loop.
+                                cache: /^https?:/i.test(animationLoader.entry.url)
+                            }
+                            Image {
+                                id: stillImage
+                                anchors.fill: parent
+                                visible: (!animationLoader.animated || animation.status === Image.Error)
+                                         && (!animationLoader.inverted || inversion.status === ShaderEffect.Error)
+                                source: !animationLoader.animated || animation.status === Image.Error
+                                        ? animationLoader.entry.url : ""
+                                fillMode: Image.Stretch
+                                asynchronous: true
+                            }
+                            ImageInversion {
+                                id: inversion
+                                anchors.fill: parent
+                                visible: animationLoader.inverted && status !== ShaderEffect.Error
+                                source: animationLoader.animated && animation.status !== Image.Error
+                                        ? animation : stillImage
+                            }
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: animationNotice.height + 2 * Theme.paddingSmall
+                                color: "#b0000000"
+                                visible: (animationLoader.animated && animation.status === Image.Error)
+                                         || (animationLoader.inverted && inversion.status === ShaderEffect.Error)
+                                Label {
+                                    id: animationNotice
+                                    anchors.centerIn: parent
+                                    width: parent.width - 2 * Theme.paddingSmall
+                                    text: animationLoader.animated && animation.status === Image.Error
+                                          ? qsTr("Animation unavailable") : qsTr("Image inversion unavailable")
+                                    color: "white"
+                                    truncationMode: TruncationMode.Fade
+                                }
+                            }
+                        }
                     }
                 }
             }

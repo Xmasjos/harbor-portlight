@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE QString previewImageUrl(const QString &destination, bool wikiEmbed,
                                         bool loadRemoteImages, QObject *fileIndex);
     Q_INVOKABLE void reportImageStatus(const QString &destination, bool loaded);
+    Q_INVOKABLE QVariantMap resolvePreviewLink(const QString &destination, QObject *fileIndex) const;
     Q_INVOKABLE void observeEditor(QObject *quickDocument, QObject *textEdit, QObject *input);
     Q_INVOKABLE int applyEditorText(int start, int length, const QString &text);
     Q_INVOKABLE bool replaceSelection(QObject *quickDocument, int start, int end,

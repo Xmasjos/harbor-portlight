@@ -3,12 +3,14 @@
 #include "markdownFileWorker.h"
 #include "vaultstore.h"
 #include "vaultindex.h"
+#include "vaultfileutils.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLoggingCategory>
+#include <QMimeDatabase>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
 #include <QTextCursor>
@@ -192,6 +194,88 @@ void MarkdownDocument::reportImageFailure(const QString &destination, const char
         return;
     m_reportedImageFailures.insert(destination);
     qCWarning(lcPreviewImages) << reason;
+}
+
+QVariantMap MarkdownDocument::resolvePreviewLink(const QString &destination, QObject *fileIndex) const
+{
+    const QUrl url(decodeImageDestination(destination));
+    if (!url.isValid())
+        return {{QStringLiteral("error"), QStringLiteral("Invalid link")}};
+    if (!url.scheme().isEmpty()) {
+        const QString scheme = url.scheme().toLower();
+        if ((scheme == QLatin1String("http") || scheme == QLatin1String("https"))
+                && !url.host().isEmpty()) {
+            return {{QStringLiteral("type"), QStringLiteral("external")},
+                    {QStringLiteral("url"), url.toString(QUrl::FullyEncoded)}};
+        }
+        if ((scheme == QLatin1String("mailto") || scheme == QLatin1String("tel"))
+                && !url.path().isEmpty()) {
+            return {{QStringLiteral("type"), QStringLiteral("external")},
+                    {QStringLiteral("url"), url.toString(QUrl::FullyEncoded)}};
+        }
+        return {{QStringLiteral("error"), QStringLiteral("Unsupported link")}};
+    }
+
+    QString path = url.path();
+    if (path.isEmpty() && url.hasFragment())
+        path = m_relativePath;
+    if (path.isEmpty() || !url.authority().isEmpty() || url.hasQuery()
+            || QDir::isAbsolutePath(path) || path.startsWith(QLatin1Char('\\'))) {
+        return {{QStringLiteral("error"), QStringLiteral("Unsupported vault link")}};
+    }
+
+    const bool relative = path.startsWith(QStringLiteral("./"))
+            || path.startsWith(QStringLiteral("../"));
+    QStringList names;
+    names.append(path);
+    if (QFileInfo(path).suffix().isEmpty())
+        names.append(path + QStringLiteral(".md"));
+    const VaultStore store(m_vaultPath);
+    const QString folder = QFileInfo(m_relativePath).path();
+    QString resolved;
+    for (const QString &name : names) {
+        resolved = store.safeNotePath(folder + QLatin1Char('/') + name);
+        if (!resolved.isEmpty())
+            break;
+        if (!relative) {
+            resolved = store.safeNotePath(name);
+            if (!resolved.isEmpty())
+                break;
+        }
+    }
+    if (resolved.isEmpty() && !relative) {
+        const auto index = qobject_cast<VaultIndex *>(fileIndex);
+        if (index && index->vaultPath() == QFileInfo(m_vaultPath).canonicalFilePath()) {
+            for (const QString &name : names) {
+                const QString match = index->uniqueFile(name);
+                if (!index->isReady())
+                    return {{QStringLiteral("error"), QStringLiteral("Vault index is not ready")}};
+                if (!match.isEmpty()) {
+                    resolved = store.safeNotePath(match);
+                    break;
+                }
+            }
+        }
+    }
+    const QFileInfo file(resolved);
+    if (resolved.isEmpty() || !file.isFile() || !file.isReadable())
+        return {{QStringLiteral("error"), QStringLiteral("Link target is unavailable")}};
+    const QString relativePath = QDir(QFileInfo(m_vaultPath).canonicalFilePath()).relativeFilePath(resolved);
+    if (VaultFileUtils::isTextNote(file, QMimeDatabase())) {
+        return {{QStringLiteral("type"), QStringLiteral("note")},
+                {QStringLiteral("path"), relativePath},
+                {QStringLiteral("heading"), url.fragment(QUrl::FullyDecoded)}};
+    }
+    if (url.hasFragment()) {
+        QUrl fileUrl = QUrl::fromLocalFile(resolved);
+        fileUrl.setFragment(url.fragment(QUrl::FullyDecoded));
+        return {{QStringLiteral("type"), QStringLiteral("external")},
+                {QStringLiteral("url"), fileUrl.toString(QUrl::FullyEncoded)}};
+    }
+    return {{QStringLiteral("type"), VaultFileUtils::isImageFile(file) ? QStringLiteral("image")
+                                                                       : QStringLiteral("external")},
+            {QStringLiteral("path"), relativePath},
+            {QStringLiteral("url"), QUrl::fromLocalFile(resolved).toString(QUrl::FullyEncoded)}};
 }
 
 void MarkdownDocument::open(const QString &vaultPath, const QString &relativePath)

@@ -10,7 +10,7 @@ namespace VaultFileUtils {
 inline bool isImageFile(const QFileInfo &file)
 {
     static const QStringList imageExtensions = {
-        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("avif"),
         QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp"),
         QStringLiteral("svg"), QStringLiteral("heic"), QStringLiteral("tif"),
         QStringLiteral("tiff")

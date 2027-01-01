@@ -2,6 +2,7 @@
 #define MARKDOWNPARSER_H
 
 #include "markdownast.h"
+#include <QRectF>
 
 class MarkdownParser : public QObject
 {
@@ -23,6 +24,7 @@ public:
     Q_INVOKABLE void reparse();
     Q_INVOKABLE int sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted = false) const;
+    Q_INVOKABLE QRectF previewImageRect(QObject *quickDocument, int imageIndex) const;
 
 signals:
     void sourceChanged();

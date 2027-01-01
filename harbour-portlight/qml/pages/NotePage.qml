@@ -8,6 +8,7 @@ Page {
 
     property string noteVault
     property string notePath
+    property string noteHeading: ""
     property var fileIndex: null
     property bool usePreview: true
     property bool focusSourceOnOpen: false
@@ -229,7 +230,11 @@ Page {
             width: parent.width
             active: noteDocument.ready && !noteDocument.loading
             sourceComponent: notePage.usePreview ? previewComponent : wholeNoteComponent
-            onLoaded: item.start()
+            onLoaded: {
+                item.start()
+                if (notePage.usePreview)
+                    notePage.noteHeading = ""
+            }
         }
     }
 
@@ -240,11 +245,37 @@ Page {
             document: noteDocument
             fileIndex: notePage.fileIndex
             initialSourcePosition: notePage.editorPosition
+            initialHeading: notePage.noteHeading
             showToolbar: appWindow.showEditingToolbar
             loadRemoteImages: appWindow.loadRemoteImages
             pageActive: notePage.status === PageStatus.Active
             onSourceEditorRequested: notePage.switchEditor()
+            onHeadingNotFound: notePage.notice = qsTr("Linked heading not found")
+            onImageActivated: {
+                if (linkDestination) {
+                    var target = noteDocument.resolvePreviewLink(linkDestination, notePage.fileIndex)
+                    if (target.type === "note") {
+                        appWindow.openVaultNote(notePage.noteVault, target.path, false, target.heading)
+                    } else if (target.type === "image") {
+                        pageStack.push(imagePage, { imagePath: target.path, imageSource: target.url })
+                    } else if (target.type === "external") {
+                        if (!Qt.openUrlExternally(target.url))
+                            notePage.notice = qsTr("Unable to open image link")
+                    } else if (target.error === "Vault index is not ready") {
+                        notePage.notice = qsTr("Vault is still indexing")
+                    } else {
+                        notePage.notice = qsTr("Unable to open image link")
+                    }
+                } else {
+                    pageStack.push(imagePage, { imagePath: label || source, imageSource: source, invert: invert })
+                }
+            }
         }
+    }
+
+    Component {
+        id: imagePage
+        ImagePage {}
     }
 
     Component {
