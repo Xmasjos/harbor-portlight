@@ -15,10 +15,9 @@ ListItem {
 
     function iconNameForEntry(entry) {
         if (entry.type === "folder") return entry.hasItems ? "icon-m-file-folder" : "icon-m-folder"
+        if (entry.type === "image") return "icon-m-file-image"
         var extension = entry.name.substring(entry.name.lastIndexOf(".") + 1).toLowerCase()
         if (extension === "md" || extension === "markdown") return "icon-m-file-note"
-        if (["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "heic", "tif", "tiff"].indexOf(extension) >= 0)
-            return "icon-m-file-image"
         if (extension === "pdf") return "icon-m-file-pdf"
         if (["doc", "docx", "odt", "rtf"].indexOf(extension) >= 0) return "icon-m-file-formatted"
         if (["ppt", "pptx", "odp", "key"].indexOf(extension) >= 0) return "icon-m-file-presentation"

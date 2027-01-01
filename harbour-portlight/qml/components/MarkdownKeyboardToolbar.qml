@@ -16,6 +16,7 @@ Item {
     property string headingCommand: "heading3"
     property string listCommand: "bullet"
     property string codeCommand: "inlineCode"
+    property string attachmentCommand: "imageVault"
     property string openGroup: ""
     property bool sliding: false
     property real slideX: 0
@@ -47,6 +48,11 @@ Item {
         { label: "`", command: "inlineCode" },
         { label: "<>", command: "codeBlock" }
     ]
+    property var attachments: [
+        { icon: "image://theme/icon-m-file-folder", command: "imageVault" },
+        { icon: "image://theme/icon-m-image", command: "imageGallery" },
+        { icon: "image://theme/icon-m-link", command: "imageUrl" }
+    ]
     property var options: groupOptions(openGroup)
 
     height: Theme.itemSizeExtraSmall + Theme.paddingSmall
@@ -72,6 +78,8 @@ Item {
             return headings
         if (group === "code")
             return codes
+        if (group === "attachment")
+            return attachments
         return lists
     }
 
@@ -81,6 +89,8 @@ Item {
             command = headingCommand
         else if (group === "code")
             command = codeCommand
+        else if (group === "attachment")
+            command = attachmentCommand
         var choices = groupOptions(group)
         for (var i = 0; i < choices.length; ++i) {
             if (choices[i].command === command)
@@ -114,6 +124,8 @@ Item {
             listCommand = command
         else if (openGroup === "code")
             codeCommand = command
+        else if (openGroup === "attachment")
+            attachmentCommand = command
         closeOptions()
         commandRequested(command)
     }
@@ -192,7 +204,8 @@ Item {
                 { group: "code" },
                 { label: "H", group: "heading" },
                 { label: "≡", group: "list" },
-                { command: "link", icon: "image://theme/icon-m-link" }
+                { command: "link", icon: "image://theme/icon-m-link" },
+                { group: "attachment", icon: "image://theme/icon-m-attach" }
             ]
 
             delegate: BackgroundItem {

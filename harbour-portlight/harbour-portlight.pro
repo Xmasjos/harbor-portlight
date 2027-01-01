@@ -71,6 +71,8 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
+    qml/pages/AttachImageDialog.qml \
+    qml/pages/ResizeImageDialog.qml \
     qml/pages/ImagePage.qml \
     qml/pages/AboutPage.qml \
     qml/pages/SettingsPage.qml \

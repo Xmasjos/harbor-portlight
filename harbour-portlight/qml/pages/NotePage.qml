@@ -1,5 +1,6 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 import harbour.portlight 1.0
 import "../components"
 
@@ -25,6 +26,70 @@ Page {
     function flush() {
         if (surface.item)
             surface.item.flush()
+    }
+
+    function beginImageInsertion(kind, start, end) {
+        var target = {
+            kind: kind,
+            insertionStart: start,
+            insertionEnd: end,
+            expectedContents: noteDocument.editorContents,
+            expectedPath: noteDocument.relativePath
+        }
+        if (kind === "vault") {
+            var page = notePage
+            pageStack.push(vaultImagePicker, {
+                imageSelectionCallback: function(path) {
+                    page.insertSelectedImage(target, path)
+                    pageStack.pop(page)
+                }
+            })
+        } else if (kind === "gallery") {
+            pageStack.push(galleryImagePicker, { insertionTarget: target })
+        } else if (kind === "external") {
+            pageStack.push(attachImageDialog, target)
+        }
+    }
+
+    function insertSelectedImage(target, path) {
+        var error = noteDocument.insertImage(target.insertionStart, target.insertionEnd,
+                                             target.expectedContents, target.expectedPath,
+                                             path, target.kind, fileIndex)
+        if (error)
+            notice = error
+    }
+
+    function resizeImage(target, width, height) {
+        var error = noteDocument.resizeImage(target.start, target.length, target.imageIndex,
+                                             target.expectedContents, target.expectedPath, width, height)
+        if (error)
+            notice = error
+    }
+
+    function requestImageRemoval(target, imageItem) {
+        var page = notePage
+        var action = function() {
+            if (page)
+                page.removeImage(target)
+        }
+        var message = qsTr("Removing image")
+        // Missing images and thumbnails leave too little room for the countdown.
+        if (imageItem && imageItem.visible && imageItem.width >= 2 * Theme.itemSizeLarge
+                && imageItem.height >= Theme.itemSizeMedium)
+            Remorse.itemAction(imageItem, message, action)
+        else
+            Remorse.popupAction(page, message, action)
+    }
+
+    function removeImage(target) {
+        // A remorse callback can run after the user has left the preview.
+        if (status !== PageStatus.Active || !usePreview || !surface.item)
+            return
+        surface.item.finishEditing()
+        var error = noteDocument.removeImage(target.start, target.length, target.imageIndex,
+                                             target.expectedContents, target.expectedPath)
+        if (error)
+            notice = error
     }
 
     function switchEditor() {
@@ -250,6 +315,9 @@ Page {
             loadRemoteImages: appWindow.loadRemoteImages
             pageActive: notePage.status === PageStatus.Active
             onSourceEditorRequested: notePage.switchEditor()
+            onImageInsertionRequested: notePage.beginImageInsertion(kind, start, end)
+            onImageResizeRequested: pageStack.push(resizeImageDialog, { target: imageTarget })
+            onImageRemoveRequested: notePage.requestImageRemoval(imageTarget, imageItem)
             onHeadingNotFound: notePage.notice = qsTr("Linked heading not found")
             onImageActivated: {
                 if (linkDestination) {
@@ -276,6 +344,46 @@ Page {
     Component {
         id: imagePage
         ImagePage {}
+    }
+
+    Component {
+        id: attachImageDialog
+        AttachImageDialog {
+            document: noteDocument
+            fileIndex: notePage.fileIndex
+            onInsertionFailed: notePage.notice = message
+        }
+    }
+
+    Component {
+        id: resizeImageDialog
+        ResizeImageDialog {
+            onResizeAccepted: notePage.resizeImage(target, widthPixels, heightPixels)
+        }
+    }
+
+    Component {
+        id: vaultImagePicker
+        VaultBrowserPage {
+            vaultBrowserPageComponent: vaultImagePicker
+            imageSelectionMode: true
+            imageSelectionDocument: noteDocument
+            imageSelectionIndex: notePage.fileIndex
+        }
+    }
+
+    Component {
+        id: galleryImagePicker
+        ImagePickerPage {
+            property var insertionTarget
+
+            onSelectedContentPropertiesChanged: {
+                if (!insertionTarget || !selectedContentProperties || !selectedContentProperties.filePath)
+                    return
+                notePage.insertSelectedImage(insertionTarget, selectedContentProperties.filePath)
+                insertionTarget = null
+            }
+        }
     }
 
     Component {

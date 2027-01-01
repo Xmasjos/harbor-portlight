@@ -2,6 +2,36 @@
 <!DOCTYPE TS>
 <TS version="2.1">
 <context>
+    <name>AttachImageDialog</name>
+    <message>
+        <source>Insert image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image URL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Paste a direct image URL</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ImagePage</name>
+    <message>
+        <source>Image unavailable or unsupported</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Animation unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image inversion unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MarkdownDocument</name>
     <message>
         <source>copy</source>
@@ -13,6 +43,42 @@
     </message>
     <message>
         <source>Could not find an unused name for the copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The note changed during image selection. Try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid image URL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected image is no longer available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to insert image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The note changed during image editing. Try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to resize this image safely. Edit its Markdown source instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to resize image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to remove this image safely. Edit its Markdown source instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to remove image</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -98,6 +164,22 @@
         <source>Rename pending</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Linked heading not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unable to open image link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vault is still indexing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Removing image</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>PreviewEditor</name>
@@ -107,6 +189,77 @@
     </message>
     <message>
         <source>Use source editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading image…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image unavailable or unsupported</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Animation unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image inversion unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resize image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edit source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy image path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied image path: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove image</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ResizeImageDialog</name>
+    <message>
+        <source>Resize image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Width (px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep aspect ratio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Height (px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic size</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

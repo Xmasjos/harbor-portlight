@@ -15,6 +15,8 @@ Page {
     property bool refreshPending: true
     property bool imageSelectionMode: false
     property var imageSelectionCallback
+    property var imageSelectionDocument: null
+    property var imageSelectionIndex: null
     property int searchRequestId: 0
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
@@ -65,7 +67,9 @@ Page {
     }
 
     function refreshFolder(resetPosition) {
-        var result = vault.listBrowserEntries(currentFolder)
+        var result = imageSelectionDocument
+                ? imageSelectionDocument.listAttachmentEntries(currentFolder, imageSelectionIndex)
+                : vault.listBrowserEntries(currentFolder)
         refreshPending = false
         if (!result.ok) {
             updateNotes([], resetPosition)
@@ -166,6 +170,7 @@ Page {
 
         PullDownMenu {
             busy: vaultBrowserPage.searchLoading
+            visible: !vaultBrowserPage.imageSelectionMode
 
             MenuItem {
                 text: "Settings"
@@ -194,11 +199,6 @@ Page {
                 text: "Create note"
                 visible: !vaultBrowserPage.imageSelectionMode
                 onClicked: vaultBrowserPage.createUntitledNote()
-            }
-            MenuItem {
-                text: "Cancel image selection"
-                visible: vaultBrowserPage.imageSelectionMode
-                onClicked: pageStack.pop()
             }
         }
 
@@ -303,7 +303,9 @@ Page {
                                 currentFolder: selectedEntry.path,
                                 vaultBrowserPageComponent: vaultBrowserPage.vaultBrowserPageComponent,
                                 imageSelectionMode: vaultBrowserPage.imageSelectionMode,
-                                imageSelectionCallback: vaultBrowserPage.imageSelectionCallback
+                                imageSelectionCallback: vaultBrowserPage.imageSelectionCallback,
+                                imageSelectionDocument: vaultBrowserPage.imageSelectionDocument,
+                                imageSelectionIndex: vaultBrowserPage.imageSelectionIndex
                             })
                         } else if (vaultBrowserPage.imageSelectionMode && selectedEntry.type === "image") {
                             if (typeof vaultBrowserPage.imageSelectionCallback === "function")
@@ -526,6 +528,10 @@ Page {
 
     function enterPage() {
         if (!appWindow.configurationReady) return
+        if (imageSelectionMode) {
+            refreshFolder(true)
+            return
+        }
         appWindow.currentFolder = currentFolder
         appWindow.currentNote = ""
         vault.watchFolder(currentFolder)
@@ -540,20 +546,20 @@ Page {
     }
 
     onCurrentFolderChanged: {
-        if (visible) appWindow.currentFolder = currentFolder
+        if (visible && !imageSelectionMode) appWindow.currentFolder = currentFolder
     }
 
     Connections {
         target: vault
         onVaultPathChanged: {
-            if (appWindow.captureVaultSwitch) return
+            if (appWindow.captureVaultSwitch || vaultBrowserPage.imageSelectionMode) return
             vaultBrowserPage.currentFolder = ""
             vaultBrowserPage.clearSearch()
             vaultBrowserPage.refreshPending = true
             if (vaultBrowserPage.visible && appWindow.configurationReady) vaultBrowserPage.enterPage()
         }
         onFolderChanged: {
-            if (appWindow.captureVaultSwitch) return
+            if (appWindow.captureVaultSwitch || vaultBrowserPage.imageSelectionMode) return
             if (!appWindow.configurationReady) return
             if (vaultBrowserPage.searchActive) {
                 if (vaultBrowserPage.status === PageStatus.Active) {
@@ -565,6 +571,14 @@ Page {
                 vaultBrowserPage.refreshPending = true
                 if (vaultBrowserPage.status === PageStatus.Active) refreshTimer.restart()
             }
+        }
+    }
+
+    Connections {
+        target: vaultBrowserPage.imageSelectionIndex
+        onChanged: {
+            vaultBrowserPage.refreshPending = true
+            if (vaultBrowserPage.status === PageStatus.Active) refreshTimer.restart()
         }
     }
 

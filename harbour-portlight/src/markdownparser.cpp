@@ -150,8 +150,11 @@ int enterSpan(MD_SPANTYPE type, void *detail, void *userdata)
     node.type = spanName(type);
     if (type == MD_SPAN_A)
         node.attributes.insert(QStringLiteral("destination"), attributeText(static_cast<MD_SPAN_A_DETAIL *>(detail)->href));
-    else if (type == MD_SPAN_IMG)
-        node.attributes.insert(QStringLiteral("destination"), attributeText(static_cast<MD_SPAN_IMG_DETAIL *>(detail)->src));
+    else if (type == MD_SPAN_IMG) {
+        const auto image = static_cast<MD_SPAN_IMG_DETAIL *>(detail);
+        node.attributes.insert(QStringLiteral("destination"), attributeText(image->src));
+        node.attributes.insert(QStringLiteral("title"), attributeText(image->title));
+    }
     if (type == MD_SPAN_IMG)
         ++state->imageDepth;
     state->stack.append(node);
@@ -286,16 +289,204 @@ int parseMarkdown(const QString &source, Node &root, int sourceStart = 0,
     return result;
 }
 
-bool sameNode(const Node &left, const Node &right)
+bool sameNode(const Node &left, const Node &right, bool ignoreTaskOffsets = false)
 {
     if (left.type != right.type || left.text != right.text
-            || left.attributes != right.attributes || left.children.size() != right.children.size())
+            || left.children.size() != right.children.size())
         return false;
+    if (left.attributes != right.attributes) {
+        if (!ignoreTaskOffsets)
+            return false;
+        QVariantMap leftAttributes = left.attributes;
+        QVariantMap rightAttributes = right.attributes;
+        leftAttributes.remove(QStringLiteral("taskOffset"));
+        rightAttributes.remove(QStringLiteral("taskOffset"));
+        if (leftAttributes != rightAttributes)
+            return false;
+    }
     for (int i = 0; i < left.children.size(); ++i) {
-        if (!sameNode(left.children.at(i), right.children.at(i)))
+        if (!sameNode(left.children.at(i), right.children.at(i), ignoreTaskOffsets))
             return false;
     }
     return true;
+}
+
+QString imageText(const Node &node)
+{
+    if (node.type == QLatin1String("text"))
+        return node.text;
+    if (node.type == QLatin1String("softBreak") || node.type == QLatin1String("hardBreak"))
+        return QStringLiteral(" ");
+    QString text;
+    for (const Node &child : node.children)
+        text += imageText(child);
+    return text;
+}
+
+struct ImageLabel
+{
+    QString caption;
+    QString size;
+};
+
+const QRegularExpression &imageSizeSuffix()
+{
+    static const QRegularExpression dimensions(QStringLiteral(R"((?:^|\|)([1-9]\d*(?:x[1-9]\d*)?)\s*$)"));
+    return dimensions;
+}
+
+ImageLabel splitImageLabel(const QString &text)
+{
+    const auto match = imageSizeSuffix().match(text.trimmed());
+    if (!match.hasMatch())
+        return {text.trimmed(), QString()};
+    // Keep the original label spelling when constructing source edits.
+    return {text.trimmed().left(match.capturedStart()).trimmed(), match.captured(1)};
+}
+
+ImageLabel nodeImageLabel(const Node &node)
+{
+    return splitImageLabel(node.attributes.value(QStringLiteral("wikiEmbed")).toBool()
+                           ? node.attributes.value(QStringLiteral("sizeHint")).toString()
+                           : imageText(node));
+}
+
+const Node *imageAt(const Node &node, int &index)
+{
+    if (node.type == QLatin1String("image"))
+        return index-- == 0 ? &node : nullptr;
+    for (const Node &child : node.children) {
+        if (const Node *image = imageAt(child, index))
+            return image;
+    }
+    return nullptr;
+}
+
+bool replaceImageWithProbe(Node &node, int &index, const QString &probe)
+{
+    if (node.type == QLatin1String("image")) {
+        if (index-- != 0)
+            return false;
+        node = Node();
+        node.type = QStringLiteral("text");
+        node.text = probe;
+        return true;
+    }
+    for (int i = 0; i < node.children.size(); ++i) {
+        if (!replaceImageWithProbe(node.children[i], index, probe))
+            continue;
+        // The text callback combines adjacent text leaves.
+        if (node.children.at(i).type == QLatin1String("text")) {
+            if (i > 0 && node.children.at(i - 1).type == QLatin1String("text")) {
+                node.children[i - 1].text += node.children.at(i).text;
+                node.children.removeAt(i);
+                --i;
+            }
+            if (i + 1 < node.children.size() && node.children.at(i + 1).type == QLatin1String("text")) {
+                node.children[i].text += node.children.at(i + 1).text;
+                node.children.removeAt(i + 1);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+bool matchesImageEdit(const Node &before, const Node &after, int target, int &index, const QString &size)
+{
+    if (before.type != after.type || before.text != after.text)
+        return false;
+    QVariantMap left = before.attributes;
+    QVariantMap right = after.attributes;
+    // Source offsets of subsequent task markers legitimately shift.
+    left.remove(QStringLiteral("taskOffset"));
+    right.remove(QStringLiteral("taskOffset"));
+    if (before.type == QLatin1String("image")) {
+        if (index++ == target) {
+            left.remove(QStringLiteral("sizeHint"));
+            right.remove(QStringLiteral("sizeHint"));
+            const ImageLabel previous = nodeImageLabel(before);
+            const ImageLabel next = nodeImageLabel(after);
+            return left == right && previous.caption == next.caption && next.size == size;
+        }
+        return sameNode(before, after);
+    }
+    if (left != right || before.children.size() != after.children.size())
+        return false;
+    for (int i = 0; i < before.children.size(); ++i) {
+        if (!matchesImageEdit(before.children.at(i), after.children.at(i), target, index, size))
+            return false;
+    }
+    return true;
+}
+
+int closingImageBracket(const QString &source, int start, qint64 &budget)
+{
+    int depth = 1;
+    for (int i = start; i < source.size() && budget > 0; ++i, --budget) {
+        const QChar ch = source.at(i);
+        if (ch == QLatin1Char('\\')) {
+            ++i;
+        } else if (ch == QLatin1Char('[')) {
+            ++depth;
+        } else if (ch == QLatin1Char(']') && --depth == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+QString sizedImageLabel(const QString &raw, const QString &size)
+{
+    const auto match = imageSizeSuffix().match(raw);
+    QString caption = match.hasMatch() ? raw.left(match.capturedStart()) : raw;
+    if (!match.hasMatch() && splitImageLabel(raw).caption.isEmpty())
+        caption.clear();
+    return caption + (size.isEmpty() || caption.trimmed().isEmpty() ? QString() : QStringLiteral("|")) + size;
+}
+
+qint64 imageEditBudget(const QString &source)
+{
+    return qMin<qint64>(qMax<qint64>(qint64(source.size()) * 8, 2 * 1024 * 1024), 8 * 1024 * 1024);
+}
+
+// Both resizing and removal must prove which source occurrence corresponds to
+// the selected rendered image. Enumerate possible labels within the same budget.
+template <typename Candidate>
+QVariantMap findImageEdit(const QString &source, const Node &image, qint64 &budget, Candidate candidate)
+{
+    const bool wiki = image.attributes.value(QStringLiteral("wikiEmbed")).toBool();
+    int opening = -1;
+    while ((opening = source.indexOf(QStringLiteral("!["), opening + 1)) >= 0
+           && budget >= source.size()) {
+        int start;
+        int close;
+        if (wiki) {
+            if (source.midRef(opening, 3) != QLatin1String("![["))
+                continue;
+            close = source.indexOf(QStringLiteral("]]"), opening + 3);
+            if (close < 0)
+                break;
+            const QString embed = source.mid(opening + 3, close - opening - 3);
+            budget -= embed.size();
+            const int pipe = embed.indexOf(QLatin1Char('|'));
+            start = pipe >= 0 ? opening + 3 + pipe : close;
+            const QString destination = source.mid(opening + 3, start - opening - 3).trimmed();
+            const QString expected = image.attributes.value(QStringLiteral("destination")).toString()
+                    + (image.attributes.value(QStringLiteral("invert")).toBool() ? QStringLiteral("#invert") : QString());
+            if (destination != expected)
+                continue;
+        } else {
+            start = opening + 2;
+            close = closingImageBracket(source, start, budget);
+            if (close < 0)
+                continue;
+        }
+        const auto edit = candidate(opening, start, close, wiki);
+        if (!edit.isEmpty())
+            return edit;
+    }
+    return {};
 }
 
 struct SourceRange
@@ -429,6 +620,177 @@ MarkdownParser::MarkdownParser(QObject *parent)
 QString MarkdownParser::source() const { return m_source; }
 MarkdownAst *MarkdownParser::root() const { return m_root; }
 QString MarkdownParser::errorString() const { return m_errorString; }
+
+QVariantMap MarkdownParser::imageLabelParts(const QString &label) const
+{
+    const ImageLabel parts = splitImageLabel(label);
+    const int separator = parts.size.indexOf(QLatin1Char('x'));
+    bool widthOk = false;
+    bool heightOk = true;
+    const double width = parts.size.left(separator < 0 ? parts.size.size() : separator).toDouble(&widthOk);
+    const double height = separator < 0 ? 0 : parts.size.mid(separator + 1).toDouble(&heightOk);
+    if (!widthOk || !heightOk)
+        return {{QStringLiteral("caption"), label.trimmed()},
+                {QStringLiteral("width"), 0}, {QStringLiteral("height"), 0}};
+    return {{QStringLiteral("caption"), parts.caption},
+            {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
+}
+
+QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex, int width, int height)
+{
+    if (imageIndex < 0 || width < 0 || height < 0 || (!width && height))
+        return {};
+    Node original;
+    if (parseMarkdown(source, original) != 0)
+        return {};
+    int lookup = imageIndex;
+    const Node *image = imageAt(original, lookup);
+    if (!image)
+        return {};
+    QString size = width ? QString::number(width) : QString();
+    if (height)
+        size += QLatin1Char('x') + QString::number(height);
+    if (nodeImageLabel(*image).size == size)
+        return {{QStringLiteral("start"), 0}, {QStringLiteral("length"), 0},
+                {QStringLiteral("text"), QString()}};
+
+    // md4c does not expose image span offsets. Verify candidate label edits
+    // against the region's parsed tree, including the rendered image ordinal.
+    // Do not guess when unusual markup cannot be mapped within the budget.
+    qint64 budget = imageEditBudget(source);
+    const auto tryEdit = [&](int start, int length, const QString &replacement) -> QVariantMap {
+        const QString raw = source.mid(start, length);
+        if (raw == replacement || budget < source.size())
+            return {};
+        budget -= source.size();
+        QString changed = source;
+        changed.replace(start, length, replacement);
+        Node updated;
+        int index = 0;
+        if (parseMarkdown(changed, updated) != 0
+                || !matchesImageEdit(original, updated, imageIndex, index, size))
+            return {};
+
+        // Only replace the differing characters, not the surrounding label.
+        int prefix = 0;
+        while (prefix < raw.size() && prefix < replacement.size()
+                && raw.at(prefix) == replacement.at(prefix))
+            ++prefix;
+        int suffix = 0;
+        while (suffix < raw.size() - prefix && suffix < replacement.size() - prefix
+                && raw.at(raw.size() - suffix - 1) == replacement.at(replacement.size() - suffix - 1))
+            ++suffix;
+        return {{QStringLiteral("start"), start + prefix},
+                {QStringLiteral("length"), raw.size() - prefix - suffix},
+                {QStringLiteral("text"), replacement.mid(prefix, replacement.size() - prefix - suffix)}};
+    };
+
+    return findImageEdit(source, *image, budget, [&](int, int start, int close, bool wiki) -> QVariantMap {
+        if (wiki) {
+            const QString raw = start < close ? source.mid(start + 1, close - start - 1) : QString();
+            const QString label = sizedImageLabel(raw, size);
+            return tryEdit(start, close - start, label.isEmpty() ? QString() : QLatin1Char('|') + label);
+        } else {
+            const QString raw = source.mid(start, close - start);
+            const QString label = sizedImageLabel(raw, size);
+            const int following = close + 1;
+            const bool collapsed = source.midRef(following, 2) == QLatin1String("[]");
+            const bool explicitDestination = source.midRef(following, 1) == QLatin1String("(")
+                    || (source.midRef(following, 1) == QLatin1String("[") && !collapsed);
+            if (explicitDestination) {
+                const auto edit = tryEdit(start, close - start, label);
+                if (!edit.isEmpty())
+                    return edit;
+            }
+            // A shortcut or collapsed reference uses the original label as its
+            // reference key. Make it explicit rather than changing the definition.
+            if (!raw.isEmpty() && !raw.contains(QLatin1Char('[')) && !raw.contains(QLatin1Char(']'))
+                    && !raw.contains(QLatin1Char('\n')) && !raw.contains(QLatin1Char('\r'))) {
+                if (!explicitDestination) {
+                    const auto edit = tryEdit(start, close - start + 1 + (collapsed ? 2 : 0),
+                                   label + QStringLiteral("][") + raw + QLatin1Char(']'));
+                    if (!edit.isEmpty())
+                        return edit;
+                }
+            }
+        }
+        return {};
+    });
+}
+
+QVariantMap MarkdownParser::imageRemovalEdit(const QString &source, int imageIndex)
+{
+    if (imageIndex < 0)
+        return {};
+    Node original;
+    if (parseMarkdown(source, original) != 0)
+        return {};
+    int lookup = imageIndex;
+    const Node *image = imageAt(original, lookup);
+    if (!image)
+        return {};
+
+    // Prove the exact occurrence and both boundaries using a temporary text
+    // marker. Comparing just the result of deletion is ambiguous for identical
+    // adjacent images; the marker pins the selected image ordinal instead.
+    QString probe = QStringLiteral("PortlightImageRemovalProbe");
+    while (source.contains(probe))
+        probe += QLatin1Char('X');
+    Node expected = original;
+    lookup = imageIndex;
+    if (!replaceImageWithProbe(expected, lookup, probe))
+        return {};
+
+    qint64 budget = imageEditBudget(source);
+    const auto tryRange = [&](int start, int end) -> QVariantMap {
+        if (end <= start || budget < source.size())
+            return {};
+        budget -= source.size();
+        QString changed = source;
+        changed.replace(start, end - start, probe);
+        Node updated;
+        if (parseMarkdown(changed, updated) != 0 || !sameNode(expected, updated, true))
+            return {};
+        return {{QStringLiteral("start"), start}, {QStringLiteral("length"), end - start},
+                {QStringLiteral("text"), QString()}};
+    };
+
+    return findImageEdit(source, *image, budget, [&](int opening, int, int close, bool wiki) -> QVariantMap {
+        if (wiki)
+            return tryRange(opening, close + 2);
+
+        const int following = close + 1;
+        if (source.midRef(following, 1) == QLatin1String("(")) {
+            // Reparse possible destination closers instead of guessing at
+            // nested parentheses, angle destinations or quoted titles.
+            int end = following;
+            while (budget >= source.size() && (end = source.indexOf(QLatin1Char(')'), end + 1)) >= 0) {
+                const QString raw = source.mid(opening, end + 1 - opening);
+                budget -= raw.size();
+                Node span;
+                if (parseMarkdown(raw, span) != 0 || span.children.size() != 1
+                        || span.children.first().children.size() != 1
+                        || span.children.first().children.first().type != QLatin1String("image"))
+                    continue;
+                const auto edit = tryRange(opening, end + 1);
+                if (!edit.isEmpty())
+                    return edit;
+                // This was already a complete image, not the selected one.
+                // Don't extend the candidate into later Markdown.
+                break;
+            }
+        } else if (source.midRef(following, 1) == QLatin1String("[")) {
+            const int end = closingImageBracket(source, following + 1, budget);
+            if (end >= 0) {
+                const auto edit = tryRange(opening, end + 1);
+                if (!edit.isEmpty())
+                    return edit;
+            }
+        }
+        // A shortcut reference may be followed by unrelated punctuation.
+        return tryRange(opening, following);
+    });
+}
 
 int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted) const

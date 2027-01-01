@@ -25,6 +25,9 @@ public:
     Q_INVOKABLE int sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted = false) const;
     Q_INVOKABLE QRectF previewImageRect(QObject *quickDocument, int imageIndex) const;
+    Q_INVOKABLE QVariantMap imageLabelParts(const QString &label) const;
+    static QVariantMap imageSizeEdit(const QString &source, int imageIndex, int width, int height);
+    static QVariantMap imageRemovalEdit(const QString &source, int imageIndex);
 
 signals:
     void sourceChanged();

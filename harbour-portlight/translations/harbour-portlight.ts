@@ -102,6 +102,10 @@
 <context>
     <name>PreviewEditor</name>
     <message>
+        <source>Copied image path: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Start writing</source>
         <translation type="unfinished"></translation>
     </message>

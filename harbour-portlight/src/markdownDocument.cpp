@@ -1,6 +1,7 @@
 #include "markdownDocument.h"
 
 #include "markdownFileWorker.h"
+#include "markdownparser.h"
 #include "vaultstore.h"
 #include "vaultindex.h"
 #include "vaultfileutils.h"
@@ -124,10 +125,102 @@ QString MarkdownDocument::fileName() const
     return QFileInfo(m_relativePath).fileName();
 }
 
+QVariantMap MarkdownDocument::listAttachmentEntries(const QString &folder, QObject *fileIndex) const
+{
+    return VaultStore(m_vaultPath).listVaultEntries(folder, qobject_cast<VaultIndex *>(fileIndex));
+}
+
+QString MarkdownDocument::externalImageUrl(const QString &source) const
+{
+    const QUrl url(source.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty()
+            || (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https")))
+        return QString();
+    return url.toString(QUrl::FullyEncoded);
+}
+
+QString MarkdownDocument::imageDestination(const QString &destination, bool wikiEmbed) const
+{
+    return wikiEmbed ? destination : decodeImageDestination(destination);
+}
+
+QString MarkdownDocument::insertImage(int start, int end, const QString &expectedContents,
+                                      const QString &expectedPath, const QString &source,
+                                      const QString &kind, QObject *fileIndex)
+{
+    if (!m_ready || isLoading() || expectedContents != m_contents || expectedPath != m_relativePath
+            || start < 0 || end < start || end > m_contents.size())
+        return tr("The note changed during image selection. Try again.");
+    QString destination;
+    if (kind == QLatin1String("external")) {
+        destination = externalImageUrl(source);
+        if (destination.isEmpty())
+            return tr("Invalid image URL");
+        destination.replace(QLatin1Char('&'), QStringLiteral("&amp;"));
+    } else {
+        const VaultStore store(m_vaultPath);
+        QString path = source;
+        const QString folder = QFileInfo(m_relativePath).path();
+        if (kind == QLatin1String("gallery")) {
+            const QVariantMap imported = store.importImage(source, folder == QLatin1String(".") ? QString() : folder);
+            if (!imported.value(QStringLiteral("ok")).toBool())
+                return imported.value(QStringLiteral("error")).toString();
+            path = imported.value(QStringLiteral("path")).toString();
+            auto index = qobject_cast<VaultIndex *>(fileIndex);
+            if (index && index->vaultPath() == QFileInfo(m_vaultPath).canonicalFilePath())
+                index->refreshParentOf(path);
+        } else if (kind != QLatin1String("vault") || !VaultFileUtils::isImageFile(QFileInfo(path))
+                   || store.imageUrl(path).isEmpty()) {
+            return tr("Selected image is no longer available");
+        }
+
+        const QDir root(m_vaultPath);
+        const QDir noteFolder(root.absoluteFilePath(folder));
+        QString relative = noteFolder.relativeFilePath(root.absoluteFilePath(path));
+        if (!relative.startsWith(QStringLiteral("../")))
+            relative.prepend(QStringLiteral("./"));
+        destination = QString::fromLatin1(QUrl::toPercentEncoding(relative, "/"));
+    }
+
+    const QString markdown = QStringLiteral("![](<%1>)").arg(destination);
+    return applyEditorText(start, end - start, markdown) < 0 ? tr("Unable to insert image") : QString();
+}
+
+QString MarkdownDocument::resizeImage(int start, int length, int imageIndex, const QString &expectedContents,
+                                      const QString &expectedPath, int width, int height)
+{
+    return applyImageEdit(start, length, imageIndex, expectedContents, expectedPath, false, width, height);
+}
+
+QString MarkdownDocument::removeImage(int start, int length, int imageIndex, const QString &expectedContents,
+                                      const QString &expectedPath)
+{
+    return applyImageEdit(start, length, imageIndex, expectedContents, expectedPath, true, 0, 0);
+}
+
+QString MarkdownDocument::applyImageEdit(int start, int length, int imageIndex, const QString &expectedContents,
+                                         const QString &expectedPath, bool remove, int width, int height)
+{
+    if (!m_ready || isLoading() || expectedContents != m_contents || expectedPath != m_relativePath
+            || start < 0 || length < 0 || start > m_contents.size() || length > m_contents.size() - start)
+        return tr("The note changed during image editing. Try again.");
+    const QString region = m_contents.mid(start, length);
+    const QVariantMap edit = remove ? MarkdownParser::imageRemovalEdit(region, imageIndex)
+                                    : MarkdownParser::imageSizeEdit(region, imageIndex, width, height);
+    if (edit.isEmpty())
+        return remove ? tr("Unable to remove this image safely. Edit its Markdown source instead.")
+                      : tr("Unable to resize this image safely. Edit its Markdown source instead.");
+    if (applyEditorText(start + edit.value(QStringLiteral("start")).toInt(),
+                        edit.value(QStringLiteral("length")).toInt(),
+                        edit.value(QStringLiteral("text")).toString()) < 0)
+        return remove ? tr("Unable to remove image") : tr("Unable to resize image");
+    return QString();
+}
+
 QString MarkdownDocument::previewImageUrl(const QString &destination, bool wikiEmbed,
                                           bool loadRemoteImages, QObject *fileIndex)
 {
-    const QUrl url(wikiEmbed ? destination : decodeImageDestination(destination));
+    const QUrl url(imageDestination(destination, wikiEmbed));
     if (!url.scheme().isEmpty()) {
         const bool remote = !wikiEmbed && url.isValid() && !url.host().isEmpty()
                 && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"));

@@ -20,6 +20,8 @@ inline bool isImageFile(const QFileInfo &file)
 
 inline bool isTextNote(const QFileInfo &file, const QMimeDatabase &mimeDatabase)
 {
+    if (isImageFile(file))
+        return false;
     const QString suffix = file.suffix().toLower();
     if (suffix == QStringLiteral("md") || suffix == QStringLiteral("markdown")) {
         return true;
