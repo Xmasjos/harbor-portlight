@@ -10,6 +10,7 @@ Page {
     readonly property var attachmentPreferences: appWindow.attachmentPreferences(vaultRoot)
     readonly property var attachmentLocations: ["root", "note", "subfolder", "vaultFolder"]
     readonly property string templateFolder: appWindow.templateFolder(vaultRoot)
+    readonly property var defaultTemplate: appWindow.defaultTemplatePreference(vaultRoot)
     property string templateFolderError: ""
 
     function saveVaultName() {
@@ -148,16 +149,25 @@ Page {
                     vaultSettingsPage.templateFolderError = ""
                 }
             }
+            TextSwitch {
+                text: qsTr("Use default template")
+                description: qsTr("Apply a template when creating a new note")
+                automaticCheck: false
+                enabled: vaultSettingsPage.templateFolder.length > 0
+                checked: vaultSettingsPage.defaultTemplate.enabled
+                onClicked: appWindow.setDefaultTemplatePreference(
+                               vaultSettingsPage.vaultRoot, "enabled", !checked)
+            }
             ValueButton {
                 width: parent.width
-                label: qsTr("Default template for new notes")
-                value: appWindow.defaultNoteTemplate(vaultSettingsPage.vaultRoot) || qsTr("None")
-                enabled: vaultSettingsPage.templateFolder.length > 0
+                label: qsTr("Default template")
+                value: vaultSettingsPage.defaultTemplate.path || qsTr("Select template")
+                enabled: vaultSettingsPage.defaultTemplate.enabled
                 onClicked: {
                     var root = vaultSettingsPage.vaultRoot
                     appWindow.chooseTemplate(root, qsTr("Default template for new notes"), function(path) {
-                        appWindow.setDefaultNoteTemplate(root, path)
-                    }, true)
+                        appWindow.setDefaultTemplatePreference(root, "path", path)
+                    })
                 }
             }
             Label {

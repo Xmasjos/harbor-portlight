@@ -104,20 +104,30 @@ ApplicationWindow {
         persistedSettings.templateFolders = JSON.stringify(folders)
     }
 
-    function defaultNoteTemplate(vaultRoot) {
+    function defaultTemplatePreference(vaultRoot) {
+        var folder = templateFolder(vaultRoot)
         var saved = settingsMap(persistedSettings.defaultNoteTemplates)[vaultRoot]
-        if (saved && saved.folder === templateFolder(vaultRoot) && typeof saved.path === "string")
-            return saved.path
-        return ""
+        if (!folder || !saved || saved.folder !== folder)
+            return { enabled: false, path: "" }
+
+        var path = typeof saved.path === "string" ? saved.path : ""
+        return { enabled: typeof saved.enabled === "boolean" ? saved.enabled : !!path, path: path }
     }
 
-    function setDefaultNoteTemplate(vaultRoot, path) {
+    function setDefaultTemplatePreference(vaultRoot, key, value) {
+        var folder = templateFolder(vaultRoot)
+        if (!folder) return
         var defaults = settingsMap(persistedSettings.defaultNoteTemplates)
-        if (path)
-            defaults[vaultRoot] = { folder: templateFolder(vaultRoot), path: path }
-        else
-            delete defaults[vaultRoot]
+        var preference = defaultTemplatePreference(vaultRoot)
+        preference.folder = folder
+        preference[key] = value
+        defaults[vaultRoot] = preference
         persistedSettings.defaultNoteTemplates = JSON.stringify(defaults)
+    }
+
+    function defaultNoteTemplate(vaultRoot) {
+        var preference = defaultTemplatePreference(vaultRoot)
+        return preference.enabled ? preference.path : ""
     }
 
     function quickNoteTemplate(vaultRoot) {
@@ -140,7 +150,7 @@ ApplicationWindow {
         persistedSettings.quickNoteTemplate = JSON.stringify(preference)
     }
 
-    function chooseTemplate(vaultRoot, title, applyTemplate, allowNone) {
+    function chooseTemplate(vaultRoot, title, applyTemplate) {
         var folder = templateFolder(vaultRoot)
         pageStack.push(Qt.resolvedUrl("pages/TemplatePickerPage.qml"), {
             vaultRoot: vaultRoot,
@@ -150,8 +160,7 @@ ApplicationWindow {
                 if (templateFolder(vaultRoot) !== folder)
                     return { error: qsTr("The template folder changed. Reopen the picker.") }
                 return applyTemplate(path, content)
-            },
-            allowNone: !!allowNone
+            }
         })
     }
 

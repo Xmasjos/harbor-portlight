@@ -1,7 +1,7 @@
 .pragma library
 
 function titleFromFilename(filename) {
-    const name = filename.substring(filename.lastIndexOf("/") + 1)
+    var name = filename.substring(filename.lastIndexOf("/") + 1)
     return name.replace(/\.[^.]+$/, "")
 }
 
@@ -10,10 +10,10 @@ function twoDigits(value) {
 }
 
 function formatDateTime(date, format) {
-    const month = date.getMonth() + 1
-    const hour = date.getHours()
-    const hour12 = hour % 12 || 12
-    const values = {
+    var month = date.getMonth() + 1
+    var hour = date.getHours()
+    var hour12 = hour % 12 || 12
+    var values = {
         YYYY: ("000" + date.getFullYear()).slice(-4), YY: twoDigits(date.getFullYear() % 100),
         MM: twoDigits(month), M: month,
         DD: twoDigits(date.getDate()), D: date.getDate(),
@@ -25,7 +25,7 @@ function formatDateTime(date, format) {
     }
 
     // Validate complete runs of letters so an unsupported token is never partially expanded.
-    const parts = format.match(/\[[^\[\]]*\]|([A-Za-z])\1*|[^A-Za-z\[\]]+|[\[\]]/g)
+    var parts = format.match(/\[[^\[\]]*\]|([A-Za-z])\1*|[^A-Za-z\[\]]+|[\[\]]/g)
     if (!parts || parts.some(function(part) {
         return part === "[" || part === "]"
                 || (/^[A-Za-z]/.test(part) && !Object.prototype.hasOwnProperty.call(values, part))
@@ -44,20 +44,20 @@ function expand(text, title, timestamp) {
         function(variable, name, format) {
             if (name === "title")
                 return title === null || format !== undefined ? variable : title
-            const defaultFormat = name === "date" ? "YYYY-MM-DD" : "HH:mm"
-            const pattern = format === undefined ? defaultFormat : format.trim()
-            const result = formatDateTime(timestamp, pattern)
+            var defaultFormat = name === "date" ? "YYYY-MM-DD" : "HH:mm"
+            var pattern = format === undefined ? defaultFormat : format.trim()
+            var result = formatDateTime(timestamp, pattern)
             return result === null ? variable : result
         })
 }
 
 function initialTitle(templatePath, timestamp) {
-    const title = expand(titleFromFilename(templatePath), null, timestamp).trim()
+    var title = expand(titleFromFilename(templatePath), null, timestamp).trim()
     return !title || /^[.]|[/\\\x00-\x1f\x7f]/.test(title) ? "" : title
 }
 
 function matchingPaths(paths, query) {
-    const search = query.trim().toLowerCase()
+    var search = query.trim().toLowerCase()
     return Array.prototype.filter.call(paths, function(path) {
         return path.toLowerCase().indexOf(search) >= 0
     })
