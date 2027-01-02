@@ -24,8 +24,7 @@ Item {
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
-    readonly property int taskIconSize: Math.round(Theme.fontSizeMedium * 1.25)
-    readonly property int taskMarkerWidth: Math.round(taskIconSize * 30 / 24)
+    readonly property int taskMarkerWidth: Math.round(Math.round(Theme.fontSizeMedium * 1.25) * 30 / 24)
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
     readonly property string transparentImage: "data:image/svg+xml;base64,"
@@ -245,12 +244,19 @@ Item {
         onParseFinished: preview.openPendingRegion()
     }
 
+    FontMetrics {
+        id: previewFontMetrics
+        font.pixelSize: Theme.fontSizeMedium
+    }
+
     function escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
 
     function taskIcon(checked, color) {
-        // The extra canvas spaces the artwork from the text and raises it within the line.
+        // A baseline-aligned image must fit within the text ascent to keep the line height.
+        var height = Math.max(1, Math.floor(previewFontMetrics.ascent))
+        var viewWidth = 24 * taskMarkerWidth / height
         var rgb = "#" + color.toString().slice(-6)
         var shape
         if (checked) {
@@ -262,10 +268,10 @@ Item {
             shape = "<rect x='2' y='2' width='20' height='20' rx='3'"
                     + " fill='none' stroke='" + rgb + "' stroke-width='2'/>"
         }
-        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'"
-                + " width='" + taskMarkerWidth + "' height='" + taskMarkerWidth + "'>" + shape + "</svg>"
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 " + viewWidth + " 24'"
+                + " width='" + taskMarkerWidth + "' height='" + height + "'>" + shape + "</svg>"
         return "<img src='data:image/svg+xml;base64," + Qt.btoa(svg)
-                + "' align='middle' width='" + taskMarkerWidth + "' height='" + taskMarkerWidth + "'/>"
+                + "' width='" + taskMarkerWidth + "' height='" + height + "'/>"
     }
 
     function renderImage(node, images, listDepth, linkDestination) {
@@ -641,7 +647,7 @@ Item {
                 readOnly: true
                 activeFocusOnPress: false
                 color: Theme.primaryColor
-                font.pixelSize: Theme.fontSizeMedium
+                font: previewFontMetrics.font
 
                 MouseArea {
                     anchors.fill: parent
