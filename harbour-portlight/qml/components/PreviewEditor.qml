@@ -266,7 +266,7 @@ Item {
         return "data:image/svg+xml;base64," + Qt.btoa(svg)
     }
 
-    function renderImage(node, images, listDepth, linkDestination) {
+    function renderImage(node, overlays, listDepth, linkDestination) {
         var attributes = node.attributes
         var wikiEmbed = !!attributes.wikiEmbed
         var destination = attributes.destination
@@ -276,8 +276,8 @@ Item {
         var label = attributes.caption
         if (wikiEmbed && !label)
             label = destination.substring(destination.lastIndexOf("/") + 1)
-        var index = images.length
-        images.push({
+        var index = overlays.images.length
+        overlays.images.push({
             destination: destination,
             wikiEmbed: wikiEmbed,
             displayDestination: document.imageDestination(destination, wikiEmbed)
@@ -287,7 +287,8 @@ Item {
             label: label,
             width: isFinite(width) && isFinite(height) ? width : 0,
             height: isFinite(width) && isFinite(height) ? height : 0,
-            listDepth: listDepth
+            // Qt indents each list level by 40 pixels before applying the task marker margin.
+            widthInset: listDepth * 40 + (overlays.taskLabel ? taskMarkerWidth : 0)
         })
         return "<portlight-image-" + index + ">"
     }
@@ -299,7 +300,7 @@ Item {
     }
 
     function imageSize(image, entry, availableWidth) {
-        var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
+        var maxWidth = Math.max(1, availableWidth - entry.widthInset)
         var requestedWidth = entry.width || image.implicitWidth
         var width = Math.min(maxWidth, requestedWidth)
         var height = entry.height ? entry.height * (width / requestedWidth)
@@ -326,22 +327,29 @@ Item {
     }
 
     function renderNode(node, parentType, listDepth, overlays, strikeParagraph, linkDestination) {
-        if (node.type === "text")
+        if (node.type === "text") {
+            if (overlays.taskLabel)
+                overlays.taskLabel.text += node.text
             return escapeHtml(node.text)
-        if (node.type === "hardBreak" || node.type === "softBreak")
+        }
+        if (node.type === "hardBreak" || node.type === "softBreak") {
+            if (overlays.taskLabel)
+                overlays.taskLabel.text += "\n"
             return "<br/>"
+        }
         if (node.type === "thematicBreak")
             return "<hr/>"
         if (node.type === "image")
-            return renderImage(node, overlays.images, listDepth, linkDestination)
+            return renderImage(node, overlays, listDepth, linkDestination)
 
         var attributes = node.attributes || {}
-        var isTask = node.type === "listItem" && attributes.task
+        if (node.type === "listItem" && attributes.task)
+            return renderTask(node, attributes, parentType, listDepth, overlays, linkDestination)
         var isList = node.type === "orderedList" || node.type === "unorderedList"
         if (node.type === "link")
             linkDestination = attributes.destination
         var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), overlays,
-                                     isTask && attributes.checked, linkDestination)
+                                     false, linkDestination)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
         var tags = {
@@ -350,35 +358,51 @@ Item {
             codeBlock: "pre", quote: "blockquote"
         }
         var tag = tags[node.type]
-        var style = ""
         if (node.type === "heading")
             tag = "h" + attributes.level
-        if (isTask) {
-            // The checkbox is the marker. Only nested task rows need a list indent.
-            if (parentType === "unorderedList") {
-                tag = "div"
-                style = "-qt-block-indent:" + (listDepth - 1) + ";"
-            }
-            overlays.tasks.push({ offset: attributes.taskOffset, checked: attributes.checked })
-            // The overlay draws the full-size icon. This placeholder only reserves horizontal space.
-            var checkbox = "<a href='task:" + attributes.taskOffset
-                    + "'><img src='" + transparentImage + "' width='" + taskMarkerWidth + "' height='1'/></a>"
-            // Reserve the marker's width on wrapped lines and place it in that space on the first line.
-            var hangingIndent = "margin-left:" + taskMarkerWidth + "px;text-indent:-" + taskMarkerWidth + "px;"
-            // Keep the first paragraph of a loose task item as compact as a tight item.
-            if (content.indexOf("<p>") === 0)
-                content = "<p style='" + style + hangingIndent + "margin-top:0;margin-bottom:0'>"
-                        + checkbox + content.substring(3)
-            else {
-                style += hangingIndent
-                content = checkbox + content
-            }
-        }
         if (node.type === "orderedList")
             return "<ol start='" + attributes.start + "'>" + content + "</ol>"
         if (!tag)
             return content
-        return "<" + tag + (style ? " style='" + style + "'" : "") + ">" + content + "</" + tag + ">"
+        return "<" + tag + ">" + content + "</" + tag + ">"
+    }
+
+    function renderTask(node, attributes, parentType, listDepth, overlays, linkDestination) {
+        var children = node.children || []
+        var labelEnd = 0
+        var labelNodes
+        if (children.length && children[0].type === "paragraph") {
+            labelNodes = children[0].children || []
+            labelEnd = 1
+        } else {
+            while (labelEnd < children.length && !children[labelEnd].block)
+                ++labelEnd
+            labelNodes = children.slice(0, labelEnd)
+        }
+
+        var unordered = parentType === "unorderedList"
+        var tag = unordered ? "div" : "li"
+        // The checkbox replaces the bullet, so an unordered task uses one less level of indent.
+        var labelDepth = unordered ? listDepth - 1 : listDepth
+        var indent = unordered ? "-qt-block-indent:" + labelDepth + ";" : ""
+        var labelOverlays = { images: overlays.images, tasks: overlays.tasks, taskLabel: { text: "" } }
+        var label = renderChildren(labelNodes, node.type, labelDepth, labelOverlays,
+                                   attributes.checked, linkDestination)
+        var text = labelOverlays.taskLabel.text
+        var rtl = parser.isRightToLeft(text)
+        var margin = rtl ? "margin-right:" : "margin-left:"
+        var direction = rtl ? "rtl" : "ltr"
+        var hangingIndent = margin + taskMarkerWidth + "px;text-indent:-" + taskMarkerWidth + "px;"
+        // A marker without text on its line must reserve enough height for its touch target.
+        var markerHeight = text.split("\n", 1)[0].trim() ? 1 : taskIconSize
+        var checkbox = "<a href='task:" + attributes.taskOffset + "'><img src='" + transparentImage
+                + "' width='" + taskMarkerWidth + "' height='" + markerHeight + "'/></a>"
+        overlays.tasks.push({ offset: attributes.taskOffset, checked: attributes.checked })
+
+        return "<" + tag + "><p dir='" + direction + "' style='" + indent + hangingIndent
+                + "margin-top:0;margin-bottom:0'>" + checkbox + label + "</p>"
+                + renderChildren(children.slice(labelEnd), node.type, listDepth, overlays,
+                                 attributes.checked, linkDestination) + "</" + tag + ">"
     }
 
     function beginToolbarCommand() {
@@ -626,7 +650,6 @@ Item {
                         var overlay = imageOverlays.itemAt(Number(index))
                         var image = overlay ? overlay.stillImage : null
                         if (image && image.status === Image.Ready && image.implicitWidth > 0) {
-                            // Qt's rich text layout indents each list level by 40 pixels.
                             var size = preview.imageSize(image, entry, availableWidth)
                             return "<a href='preview-image:" + index + "'><img src='" + preview.transparentImage
                                     + "' width='" + size.width + "' height='" + size.height + "'/></a>"
