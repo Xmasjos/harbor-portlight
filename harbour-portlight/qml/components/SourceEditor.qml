@@ -45,6 +45,22 @@ TextArea {
         }
     }
 
+    function sourceCursorPosition() {
+        return document.sourcePosition(sourceStart, sourceLength, cursorPosition)
+    }
+
+    function viewportSourcePosition(viewport) {
+        var top = editor.mapFromItem(viewport, 0, 0).y
+        var position = editor.positionAt(0, Math.max(0, top))
+        return document.sourcePosition(sourceStart, sourceLength, position)
+    }
+
+    function viewportOffset(flickable, sourcePosition) {
+        var position = document.editorPosition(sourcePosition)
+        var rect = editor.positionToRectangle(position)
+        return editor.mapToItem(flickable.contentItem, 0, rect.y).y
+    }
+
     function replaceRange(start, end, replacement, selectionStart, selectionEnd) {
         if (!document.replaceSelection(editor.textDocument, start, end, replacement))
             return false

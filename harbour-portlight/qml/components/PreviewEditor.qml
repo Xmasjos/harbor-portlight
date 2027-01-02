@@ -18,9 +18,10 @@ Item {
     property int editLength: 0
     property int editCursor: 0
     property int pendingAnchor: -1
+    property int pendingViewportPosition: -1
     property bool pendingEdit: false
     property var toolbarSelection: null
-    property var lastSourceSelection: null
+    property var lastInsertionPoint: null
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
@@ -37,8 +38,9 @@ Item {
     signal imageRemoveRequested(var imageTarget, var imageItem)
     signal headingNotFound()
 
-    function start() {
+    function start(viewportPosition) {
         pendingAnchor = -1
+        pendingViewportPosition = viewportPosition
         pendingHeading = initialHeading
         pendingEdit = false
         refresh()
@@ -80,12 +82,25 @@ Item {
     function sourceSelection() {
         if (activeInput)
             return activeInput.sourceSelection()
-        if (lastSourceSelection && lastSourceSelection.contents === document.editorContents)
-            return lastSourceSelection
+        if (lastInsertionPoint && lastInsertionPoint.contents === document.editorContents)
+            return { start: lastInsertionPoint.position, end: lastInsertionPoint.position }
         var row = regionList.indexAt(0, regionList.contentY + Theme.paddingSmall)
         var regions = parser.root.children
         var position = row >= 0 && row < regions.length ? regions[row].sourceStart : 0
         return { start: position, end: position }
+    }
+
+    function viewportSourcePosition() {
+        var top = regionList.contentY
+        var row = regionList.itemAt(1, top) || regionList.itemAt(1, top + regionList.spacing)
+        if (!row)
+            return top <= regionList.originY ? 0 : document.editorContents.length
+        if (row.editing && activeInput)
+            return activeInput.viewportSourcePosition(regionList)
+        var sourcePosition = row.renderedSourcePositionAtTop()
+        if (activeInput && row.region.sourceStart > editStart)
+            sourcePosition += activeInput.sourceLength - editLength
+        return sourcePosition
     }
 
     function replaceSourceSelection(range, text) {
@@ -93,7 +108,7 @@ Item {
         var length = document.applyEditorText(range.start, range.end - range.start, text)
         if (length < 0) return false
         var position = range.start + length
-        lastSourceSelection = { start: position, end: position, contents: document.editorContents }
+        lastInsertionPoint = { position: position, contents: document.editorContents }
         return true
     }
 
@@ -106,8 +121,8 @@ Item {
             return
         flush()
         if (activeInput) {
-            lastSourceSelection = activeInput.sourceSelection()
-            lastSourceSelection.contents = document.editorContents
+            lastInsertionPoint = { position: activeInput.sourceCursorPosition(),
+                                   contents: document.editorContents }
         }
         activeInput = null
         activeRegionId = -1
@@ -203,9 +218,11 @@ Item {
             else
                 headingNotFound()
         }
-        if (pendingAnchor < 0)
+        var restoreViewport = pendingAnchor < 0 && pendingViewportPosition >= 0
+        var anchor = restoreViewport ? pendingViewportPosition : pendingAnchor
+        pendingViewportPosition = -1
+        if (anchor < 0)
             return
-        var anchor = pendingAnchor
         var activate = pendingEdit
         pendingAnchor = -1
         pendingEdit = false
@@ -213,7 +230,10 @@ Item {
         for (var i = 0; i < regions.length; ++i) {
             var region = regions[i]
             if (anchor < region.sourceStart + region.sourceLength || i === regions.length - 1) {
-                regionList.positionViewAtIndex(i, ListView.Contain)
+                if (restoreViewport)
+                    restoreViewportAt(i, region.id, anchor)
+                else
+                    regionList.positionViewAtIndex(i, ListView.Contain)
                 if (activate)
                     beginRegion(region, anchor)
                 return
@@ -221,6 +241,21 @@ Item {
         }
         if (activate && emptyNote)
             beginRegion(null)
+    }
+
+    function restoreViewportAt(index, regionId, sourcePosition) {
+        regionList.positionViewAtIndex(index, ListView.Beginning)
+        regionList.forceLayout()
+        var rows = regionList.contentItem.children
+        for (var i = 0; i < rows.length; ++i) {
+            var row = rows[i]
+            if (row.region && row.region.id === regionId) {
+                var top = row.renderedViewportOffset(sourcePosition)
+                var lastTop = regionList.originY + Math.max(0, regionList.contentHeight - regionList.height)
+                regionList.contentY = Math.max(regionList.originY, Math.min(top, lastTop))
+                return
+            }
+        }
     }
 
     function focusMayHaveLeft() {
@@ -568,6 +603,8 @@ Item {
             property bool editing: preview.activeRegionId === region.id
             property int imageRevision: 0
             property var contextImage: null
+            readonly property bool preformatted: region.children.length === 1
+                                                 && region.children[0].type === "codeBlock"
             readonly property var content: {
                 if (!preview.document.relativePath)
                     return { markup: "", images: [] }
@@ -578,6 +615,20 @@ Item {
             width: ListView.view.width
             contentHeight: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
             openMenuOnPressAndHold: false
+
+            function renderedSourcePositionAtTop() {
+                var top = rendered.mapFromItem(regionList, 0, 0).y
+                var position = rendered.positionAt(0, Math.max(0, top))
+                return parser.sourcePositionForPreview(region.sourceStart, region.sourceLength,
+                                                        rendered.textDocument, position, preformatted)
+            }
+
+            function renderedViewportOffset(sourcePosition) {
+                var position = parser.previewPositionForSource(region.sourceStart, region.sourceLength,
+                                                               rendered.textDocument, sourcePosition, preformatted)
+                var rect = rendered.positionToRectangle(position)
+                return rendered.mapToItem(regionList.contentItem, 0, rect.y).y
+            }
 
             menu: ContextMenu {
                 id: imageMenu
@@ -663,10 +714,8 @@ Item {
                         if (parser.parsing)
                             return
                         var position = rendered.positionAt(x, y)
-                        var children = row.region.children
-                        var preformatted = children.length === 1 && children[0].type === "codeBlock"
                         var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
-                                row.region.sourceLength, rendered.textDocument, position, preformatted)
+                                row.region.sourceLength, rendered.textDocument, position, row.preformatted)
                         preview.selectRegion(row.region, anchor)
                     }
 

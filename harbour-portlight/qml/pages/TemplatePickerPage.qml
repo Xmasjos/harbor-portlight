@@ -86,19 +86,35 @@ Page {
         }
 
         delegate: BackgroundItem {
+            id: templateRow
+            readonly property int folderSeparator: modelData.lastIndexOf("/")
             width: ListView.view.width
-            height: Theme.itemSizeSmall
+            height: Math.max(Theme.itemSizeSmall, labels.height + 2 * Theme.paddingSmall)
             enabled: !picker.readId
             onClicked: picker.choose(modelData)
 
-            Label {
+            Column {
+                id: labels
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 anchors.verticalCenter: parent.verticalCenter
-                color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
-                text: modelData
-                textFormat: Text.PlainText
-                elide: Text.ElideLeft
+
+                Label {
+                    width: parent.width
+                    color: templateRow.highlighted ? Theme.highlightColor : Theme.primaryColor
+                    text: modelData.substring(templateRow.folderSeparator + 1)
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                }
+                Label {
+                    width: parent.width
+                    visible: templateRow.folderSeparator >= 0
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: visible ? modelData.substring(0, templateRow.folderSeparator) : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
             }
         }
 

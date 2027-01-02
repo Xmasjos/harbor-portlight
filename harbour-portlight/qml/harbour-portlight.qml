@@ -150,23 +150,40 @@ ApplicationWindow {
     }
 
     function quickNoteTemplate(vaultRoot) {
-        var saved = settingsMap(persistedSettings.quickNoteTemplate)
+        var saved = settingsMap(persistedSettings.quickNoteTemplate)[vaultRoot]
+        if (!saved) return { mode: "none" }
         if (saved.mode === "default")
             return saved
-        if (saved.mode === "selected" && saved.vaultRoot === vaultRoot
+        if (saved.mode === "selected"
                 && saved.folder === templateFolder(vaultRoot) && typeof saved.path === "string")
             return saved
         return { mode: "none" }
     }
 
     function setQuickNoteTemplate(vaultRoot, mode, path) {
+        if (!vaultRoot.length) return
+        var settings = settingsMap(persistedSettings.quickNoteTemplate)
         var preference = { mode: mode }
         if (mode === "selected") {
-            preference.vaultRoot = vaultRoot
             preference.folder = templateFolder(vaultRoot)
             preference.path = path
         }
-        persistedSettings.quickNoteTemplate = JSON.stringify(preference)
+        settings[vaultRoot] = preference
+        persistedSettings.quickNoteTemplate = JSON.stringify(settings)
+    }
+
+    function migrateQuickNoteTemplate() {
+        var saved = settingsMap(persistedSettings.quickNoteTemplate)
+        if (typeof saved.mode !== "string") return
+        var settings = {}
+        if (saved.mode === "selected" && typeof saved.vaultRoot === "string" && saved.vaultRoot.length) {
+            settings[saved.vaultRoot] = { mode: "selected", folder: saved.folder, path: saved.path }
+        } else if (saved.mode === "default") {
+            var destination = quickNoteVaultPath || vault.vaultPath
+            if (destination)
+                settings[destination] = { mode: "default" }
+        }
+        persistedSettings.quickNoteTemplate = JSON.stringify(settings)
     }
 
     function chooseTemplate(vaultRoot, title, applyTemplate) {
@@ -402,6 +419,7 @@ ApplicationWindow {
             persistedSettings.vaultPath = vault.vaultPath
         }
 
+        migrateQuickNoteTemplate()
         appWindow.configurationReady = true
     }
 

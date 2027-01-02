@@ -24,6 +24,8 @@ public:
     Q_INVOKABLE void reparse();
     Q_INVOKABLE int sourcePositionForPreview(int start, int length, QObject *quickDocument, int position,
                                              bool preformatted = false) const;
+    Q_INVOKABLE int previewPositionForSource(int start, int length, QObject *quickDocument, int position,
+                                            bool preformatted) const;
     Q_INVOKABLE QRectF previewImageRect(QObject *quickDocument, int imageIndex) const;
     Q_INVOKABLE int headingPosition(const QString &fragment) const;
     static QString imageLabelWithSize(const QString &label, int width, int height);

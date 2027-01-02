@@ -19,6 +19,7 @@ Page {
     property bool reloadRequested: false
     property bool autoSavePending: false
     property bool renamePending: false
+    property int pendingViewportPosition: -1
 
     allowedOrientations: Orientation.All
     backNavigation: !noteDocument.modified && !noteDocument.saving && !renamePending
@@ -124,6 +125,7 @@ Page {
 
     function switchEditor() {
         flush()
+        pendingViewportPosition = surface.item ? surface.item.viewportSourcePosition() : -1
         usePreview = !usePreview
     }
 
@@ -331,7 +333,8 @@ Page {
             active: noteDocument.ready && !noteDocument.loading
             sourceComponent: notePage.usePreview ? previewComponent : wholeNoteComponent
             onLoaded: {
-                item.start()
+                item.start(notePage.pendingViewportPosition)
+                notePage.pendingViewportPosition = -1
                 if (notePage.usePreview)
                     notePage.noteHeading = ""
             }
@@ -424,13 +427,18 @@ Page {
         id: wholeNoteComponent
 
         SilicaFlickable {
+            id: sourceView
             readonly property bool composing: sourceInput.inputMethodComposing
 
             contentHeight: Math.max(height, sourceInput.height)
             clip: true
 
-            function start() {
+            function start(viewportPosition) {
                 sourceInput.startEditing(0, noteDocument.editorContents.length, 0)
+                if (viewportPosition >= 0) {
+                    var top = sourceInput.viewportOffset(sourceView, viewportPosition)
+                    contentY = Math.max(0, Math.min(top, contentHeight - height))
+                }
                 if (notePage.focusSourceOnOpen) {
                     notePage.focusSourceOnOpen = false
                     sourceInput.forceActiveFocus()
@@ -439,6 +447,10 @@ Page {
 
             function flush() {
                 sourceInput.flush()
+            }
+
+            function viewportSourcePosition() {
+                return sourceInput.viewportSourcePosition(sourceView)
             }
 
             function sourceSelection() {
