@@ -24,6 +24,8 @@ Item {
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
+    readonly property int taskIconSize: Math.round(Theme.fontSizeMedium * 1.25)
+    readonly property int taskMarkerWidth: Math.round(taskIconSize * 30 / 24)
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
     readonly property string transparentImage: "data:image/svg+xml;base64,"
@@ -248,9 +250,7 @@ Item {
     }
 
     function taskIcon(checked, color) {
-        var size = Math.round(Theme.fontSizeMedium * 1.25)
-        // Qt centers the whole image. Extra canvas below the square raises its artwork.
-        var imageHeight = Math.round(size * 30 / 24)
+        // The extra canvas spaces the artwork from the text and raises it within the line.
         var rgb = "#" + color.toString().slice(-6)
         var shape
         if (checked) {
@@ -262,10 +262,10 @@ Item {
             shape = "<rect x='2' y='2' width='20' height='20' rx='3'"
                     + " fill='none' stroke='" + rgb + "' stroke-width='2'/>"
         }
-        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'"
-                + " width='" + size + "' height='" + imageHeight + "'>" + shape + "</svg>"
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'"
+                + " width='" + taskMarkerWidth + "' height='" + taskMarkerWidth + "'>" + shape + "</svg>"
         return "<img src='data:image/svg+xml;base64," + Qt.btoa(svg)
-                + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
+                + "' align='middle' width='" + taskMarkerWidth + "' height='" + taskMarkerWidth + "'/>"
     }
 
     function renderImage(node, images, listDepth, linkDestination) {
@@ -363,13 +363,17 @@ Item {
             }
             var icon = attributes.checked ? checkedTaskIcon : openTaskIcon
             var checkbox = "<a href='task:" + attributes.taskOffset
-                    + "' style='text-decoration:none'>" + icon + "&nbsp;</a>"
+                    + "' style='text-decoration:none'>" + icon + "</a>"
+            // Reserve the marker's width on wrapped lines and place it in that space on the first line.
+            var hangingIndent = "margin-left:" + taskMarkerWidth + "px;text-indent:-" + taskMarkerWidth + "px;"
             // Keep the first paragraph of a loose task item as compact as a tight item.
             if (content.indexOf("<p>") === 0)
-                content = "<p style='" + style + "margin-top:0;margin-bottom:0'>"
+                content = "<p style='" + style + hangingIndent + "margin-top:0;margin-bottom:0'>"
                         + checkbox + content.substring(3)
-            else
+            else {
+                style += hangingIndent
                 content = checkbox + content
+            }
         }
         if (node.type === "orderedList")
             return "<ol start='" + attributes.start + "'>" + content + "</ol>"
