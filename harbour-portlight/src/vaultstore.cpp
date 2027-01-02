@@ -25,36 +25,7 @@
 Q_LOGGING_CATEGORY(lcStorage, "portlight.storage")
 
 namespace {
-int writeNewNoteExclusively(const QByteArray &path, const QByteArray &bytes, bool &incomplete)
-{
-    const int fd = ::open(path.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
-    if (fd < 0)
-        return errno;
-
-    int error = 0;
-    for (int written = 0; written < bytes.size();) {
-        const ssize_t count = ::write(fd, bytes.constData() + written, bytes.size() - written);
-        if (count < 0 && errno == EINTR)
-            continue;
-        if (count <= 0) {
-            error = count == 0 ? EIO : errno;
-            break;
-        }
-        written += count;
-    }
-    if (!error && ::fsync(fd) != 0)
-        error = errno;
-    if (::close(fd) != 0 && !error)
-        error = errno;
-
-    // On failure the new file may be incomplete. Removing its pathname could
-    // delete a replacement that sync installed while the descriptor was open.
-    incomplete = error != 0;
-    return error;
-}
-
-int publishNewNote(const QString &temporaryPath, const QString &path,
-                   const QByteArray &bytes, bool &incomplete)
+int publishNewNote(const QString &temporaryPath, const QString &path, bool empty)
 {
     const QByteArray source = QFile::encodeName(temporaryPath);
     const QByteArray destination = QFile::encodeName(path);
@@ -75,9 +46,13 @@ int publishNewNote(const QString &temporaryPath, const QString &path,
     if (linkError != EPERM && linkError != EOPNOTSUPP && linkError != ENOSYS)
         return linkError;
 
-    // Older FAT mounts support neither no-replace rename nor hard links.
-    QFile::remove(temporaryPath);
-    return writeNewNoteExclusively(destination, bytes, incomplete);
+    // On older FAT mounts, only an empty note is already complete at open().
+    if (!empty)
+        return EOPNOTSUPP;
+    const int fd = ::open(destination.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd < 0)
+        return errno;
+    return ::close(fd) == 0 ? 0 : errno;
 }
 
 QVariantMap templateError(const QString &message)
@@ -526,18 +501,17 @@ QVariantMap VaultStore::createNote(const QString &relativePath, const QString &c
         qCWarning(lcStorage) << "Unable to create note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
     }
-    bool incomplete = false;
     int error = ::fsync(file.handle()) == 0 ? 0 : errno;
     file.close();
     if (error == 0)
-        error = publishNewNote(file.fileName(), path, bytes, incomplete);
+        error = publishNewNote(file.fileName(), path, bytes.isEmpty());
     if (error == EEXIST) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
     }
     if (error != 0) {
-        QString message = QString::fromLocal8Bit(std::strerror(error));
-        if (incomplete)
-            message = QStringLiteral("New note %1 may be incomplete. %2").arg(relativePath, message);
+        const QString message = error == EOPNOTSUPP && !bytes.isEmpty()
+                ? QStringLiteral("This filesystem cannot safely create a nonempty note.")
+                : QString::fromLocal8Bit(std::strerror(error));
         qCWarning(lcStorage) << "Unable to create note:" << message;
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
     }

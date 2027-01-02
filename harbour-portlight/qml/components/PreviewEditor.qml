@@ -86,17 +86,24 @@ Item {
             return activeInput.sourceSelection()
         if (lastInsertionPoint && lastInsertionPoint.contents === document.editorContents)
             return { start: lastInsertionPoint.position, end: lastInsertionPoint.position }
-        var row = regionList.indexAt(0, regionList.contentY + Theme.paddingSmall)
-        var regions = parser.root.children
-        var position = row >= 0 && row < regions.length ? regions[row].sourceStart : 0
+        var row = topVisibleRow()
+        var position = row ? row.region.sourceStart : viewportFallbackPosition()
         return { start: position, end: position }
     }
 
-    function viewportSourcePosition() {
+    function topVisibleRow() {
         var top = regionList.contentY
-        var row = regionList.itemAt(1, top) || regionList.itemAt(1, top + regionList.spacing)
+        return regionList.itemAt(1, top) || regionList.itemAt(1, top + regionList.spacing)
+    }
+
+    function viewportFallbackPosition() {
+        return regionList.contentY <= regionList.originY ? 0 : document.editorContents.length
+    }
+
+    function viewportSourcePosition() {
+        var row = topVisibleRow()
         if (!row)
-            return top <= regionList.originY ? 0 : document.editorContents.length
+            return viewportFallbackPosition()
         if (row.editing && activeInput)
             return activeInput.viewportSourcePosition(regionList)
         var sourcePosition = row.renderedSourcePositionAtTop()

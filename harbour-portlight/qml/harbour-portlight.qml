@@ -28,6 +28,11 @@ ApplicationWindow {
     property alias quickNoteFolder: persistedSettings.quickNoteFolder
     property alias quickNoteVaultPath: persistedSettings.quickNoteVaultPath
 
+    onRegisteredVaultsChanged: {
+        if (configurationReady)
+            migrateQuickNoteTemplate(registeredVaultPaths())
+    }
+
     function registeredVaultPaths() {
         try {
             var paths = JSON.parse(registeredVaults)
@@ -172,16 +177,18 @@ ApplicationWindow {
         persistedSettings.quickNoteTemplate = JSON.stringify(settings)
     }
 
-    function migrateQuickNoteTemplate() {
+    function migrateQuickNoteTemplate(vaultPaths) {
         var saved = settingsMap(persistedSettings.quickNoteTemplate)
         if (typeof saved.mode !== "string") return
         var settings = {}
         if (saved.mode === "selected" && typeof saved.vaultRoot === "string" && saved.vaultRoot.length) {
             settings[saved.vaultRoot] = { mode: "selected", folder: saved.folder, path: saved.path }
         } else if (saved.mode === "default") {
-            var destination = quickNoteVaultPath || vault.vaultPath
-            if (destination)
-                settings[destination] = { mode: "default" }
+            // Without a fixed destination, the old default applied to every registered vault.
+            var destinations = quickNoteVaultPath ? [quickNoteVaultPath] : vaultPaths
+            if (!destinations.length) return
+            for (var i = 0; i < destinations.length; ++i)
+                settings[destinations[i]] = { mode: "default" }
         }
         persistedSettings.quickNoteTemplate = JSON.stringify(settings)
     }
@@ -419,7 +426,7 @@ ApplicationWindow {
             persistedSettings.vaultPath = vault.vaultPath
         }
 
-        migrateQuickNoteTemplate()
+        migrateQuickNoteTemplate(paths)
         appWindow.configurationReady = true
     }
 
