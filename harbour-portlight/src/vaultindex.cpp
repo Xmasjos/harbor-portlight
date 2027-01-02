@@ -174,12 +174,9 @@ void VaultIndex::requestDirectory(const QString &path)
 {
     if (path != m_vaultPath && !m_directories.contains(path))
         return;
-    if (!m_directories.contains(path)) {
+    if (!m_directories.contains(path))
         m_directories.insert(path, Directory());
-        m_unscanned.insert(path);
-    }
-    if (m_unwatched.contains(path) || m_unreadable.contains(path))
-        m_unscanned.insert(path);
+    m_unscanned.insert(path);
 
     if (!m_watcher.directories().contains(path)) {
         if (m_watcher.addPath(path))
@@ -213,8 +210,13 @@ void VaultIndex::startScan()
         m_scanning = false;
         m_scanningPath.clear();
         updateReady();
-        if (!m_pending.isEmpty())
+        if (!m_pending.isEmpty()) {
             startScan();
+        } else {
+            // Revalidate displayed images once the queued directory scans are done.
+            ++m_scanRevision;
+            emit scanFinished();
+        }
     });
     const QString vaultPath = m_vaultPath;
     watcher->setFuture(QtConcurrent::run([vaultPath, path]() {
@@ -227,10 +229,8 @@ void VaultIndex::applySnapshot(const Snapshot &snapshot)
     const QString path = snapshot.path;
     if (!snapshot.exists && path != m_vaultPath) {
         const QString parent = QFileInfo(path).absolutePath();
-        const bool removedFiles = removeDirectory(path);
+        removeDirectory(path);
         requestDirectory(parent);
-        if (m_ready && removedFiles)
-            notifyChanged();
         return;
     }
     if (!snapshot.readable) {
@@ -253,9 +253,8 @@ void VaultIndex::applySnapshot(const Snapshot &snapshot)
 
     const QSet<QString> removedDirs = old.children - snapshot.children;
     const QSet<QString> addedDirs = snapshot.children - old.children;
-    bool removedDescendants = false;
     for (const QString &child : removedDirs)
-        removedDescendants = removeDirectory(child) || removedDescendants;
+        removeDirectory(child);
 
     Directory &directory = m_directories[path];
     directory.files = snapshot.files;
@@ -264,7 +263,6 @@ void VaultIndex::applySnapshot(const Snapshot &snapshot)
         m_unscanned.remove(path);
     for (const QString &child : addedDirs) {
         m_directories.insert(child, Directory());
-        m_unscanned.insert(child);
         // Watch before scanning so changes during discovery schedule another scan.
         requestDirectory(child);
     }
@@ -273,23 +271,18 @@ void VaultIndex::applySnapshot(const Snapshot &snapshot)
         if (!watched.contains(child) && !m_unwatched.contains(child))
             requestDirectory(child);
     }
-
-    if (m_ready && (!removedFiles.isEmpty() || !addedFiles.isEmpty() || removedDescendants
-                    || !removedDirs.isEmpty() || !addedDirs.isEmpty()))
-        notifyChanged();
 }
 
-bool VaultIndex::removeDirectory(const QString &path)
+void VaultIndex::removeDirectory(const QString &path)
 {
     if (!m_directories.contains(path))
-        return false;
+        return;
     const Directory directory = m_directories.take(path);
     const QString parent = QFileInfo(path).absolutePath();
     if (m_directories.contains(parent))
         m_directories[parent].children.remove(path);
-    bool removedFiles = !directory.files.isEmpty();
     for (const QString &child : directory.children)
-        removedFiles = removeDirectory(child) || removedFiles;
+        removeDirectory(child);
     for (const QString &file : directory.files) {
         const QString name = QFileInfo(file).fileName();
         m_byName[name].remove(file);
@@ -302,7 +295,6 @@ bool VaultIndex::removeDirectory(const QString &path)
     m_unreadable.remove(path);
     if (m_watcher.directories().contains(path))
         m_watcher.removePath(path);
-    return removedFiles;
 }
 
 void VaultIndex::retryIncomplete()
@@ -342,11 +334,5 @@ void VaultIndex::updateReady()
     m_ready = ready;
     if (ready)
         m_lookupRetried = false;
-    notifyChanged();
-}
-
-void VaultIndex::notifyChanged()
-{
-    ++m_revision;
     emit changed();
 }

@@ -7,6 +7,7 @@
 
 #include <sailfishapp.h>
 
+#include "gifsource.h"
 #include "vaultbackend.h"
 #include "vaultindex.h"
 #include "markdownDocument.h"
@@ -30,6 +31,7 @@ int main(int argc, char *argv[])
     }
 
     qmlRegisterType<MarkdownDocument>("harbour.portlight", 1, 0, "MarkdownDocument");
+    qmlRegisterType<GifSource>("harbour.portlight", 1, 0, "GifSource");
     qmlRegisterType<MarkdownParser>("harbour.portlight", 1, 0, "MarkdownParser");
     qmlRegisterUncreatableType<VaultIndex>("harbour.portlight", 1, 0, "VaultIndex",
                                            "Created by VaultBackend");

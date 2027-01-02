@@ -1,5 +1,6 @@
 import QtQuick 2.5
 import Sailfish.Silica 1.0
+import harbour.portlight 1.0
 import "../components"
 
 Page {
@@ -17,12 +18,20 @@ Page {
         Item {
             width: parent.width
             height: parent.height - y
+            GifSource {
+                id: gif
+                source: imagePage.animated ? imagePage.imageSource : ""
+            }
             Image {
                 id: image
                 anchors.fill: parent
                 visible: (!imagePage.animated || animation.status === Image.Error)
                          && (!imagePage.inverted || inversion.status === ShaderEffect.Error)
-                source: !imagePage.animated || animation.status === Image.Error ? imagePage.imageSource : ""
+                source: {
+                    if (!imagePage.animated)
+                        return imagePage.imageSource
+                    return animation.status === Image.Error ? gif.fileUrl : ""
+                }
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 cache: false
@@ -36,11 +45,10 @@ Page {
                 anchors.fill: parent
                 visible: imagePage.animated && status !== Image.Error
                          && (!imagePage.inverted || inversion.status === ShaderEffect.Error)
-                source: imagePage.animated ? imagePage.imageSource : ""
+                source: gif.fileUrl
                 playing: imagePage.status === PageStatus.Active
                 fillMode: Image.PreserveAspectFit
-                // Network streams need cached frames to loop.
-                cache: /^https?:/i.test(imagePage.imageSource)
+                cache: false
             }
             ImageInversion {
                 id: inversion
@@ -54,7 +62,7 @@ Page {
             }
             Label {
                 anchors.centerIn: parent
-                visible: image.status === Image.Error
+                visible: gif.status === GifSource.Error || image.status === Image.Error
                 text: qsTr("Image unavailable or unsupported")
                 color: Theme.highlightColor
             }
@@ -73,7 +81,8 @@ Page {
 
     BusyLabel {
         anchors.centerIn: parent
-        visible: image.status === Image.Loading || animation.status === Image.Loading
+        visible: gif.status === GifSource.Loading || image.status === Image.Loading
+                 || animation.status === Image.Loading
         text: "Loading image"
         running: visible
     }

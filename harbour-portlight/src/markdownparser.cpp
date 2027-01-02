@@ -5,6 +5,7 @@
 #include <QByteArray>
 #include <QAbstractTextDocumentLayout>
 #include <QFutureWatcher>
+#include <QHash>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
 #include <QSet>
@@ -29,6 +30,40 @@ bool countsForPreview(QChar character)
         && character != QChar::ReplacementCharacter;
 }
 
+QRegularExpressionMatch imageSizeMatch(const QString &label)
+{
+    static const QRegularExpression dimensions(QStringLiteral(R"((?:^\s*|\|)([1-9][0-9]*(?:x[1-9][0-9]*)?)\s*$)"));
+    const auto match = dimensions.match(label);
+    if (!match.hasMatch())
+        return match;
+
+    int start = match.capturedStart();
+    int backslashes = 0;
+    while (start > 0 && label.at(--start) == QLatin1Char('\\'))
+        ++backslashes;
+    return backslashes % 2 == 0 ? match : QRegularExpressionMatch();
+}
+
+void setImageLabel(Node &image, const QString &caption, const QString &syntax)
+{
+    const auto match = imageSizeMatch(syntax);
+    image.attributes.insert(QStringLiteral("caption"),
+                            (match.hasMatch() ? caption.left(match.capturedStart()) : caption).trimmed());
+    image.attributes.insert(QStringLiteral("sizeHint"), match.captured(1));
+}
+
+QString inlineText(const Node &node)
+{
+    if (node.type == QLatin1String("text"))
+        return node.text;
+    if (node.type == QLatin1String("softBreak") || node.type == QLatin1String("hardBreak"))
+        return QStringLiteral(" ");
+    QString text;
+    for (const Node &child : node.children)
+        text += inlineText(child);
+    return text;
+}
+
 struct ParseState
 {
     QVector<Node> stack;
@@ -36,7 +71,7 @@ struct ParseState
     QByteArray utf8;
     int byteOffset = 0;
     int sourceOffset = 0;
-    int imageDepth = 0;
+    QVector<QString> imageLabels;
     QVector<int> *previewOffsets = nullptr;
     QVector<int> *codeOffsets = nullptr;
 
@@ -156,7 +191,7 @@ int enterSpan(MD_SPANTYPE type, void *detail, void *userdata)
         node.attributes.insert(QStringLiteral("title"), attributeText(image->title));
     }
     if (type == MD_SPAN_IMG)
-        ++state->imageDepth;
+        state->imageLabels.append(QString());
     state->stack.append(node);
     return 0;
 }
@@ -181,8 +216,14 @@ int leaveBlock(MD_BLOCKTYPE, void *, void *userdata)
 
 int leaveSpan(MD_SPANTYPE type, void *, void *userdata)
 {
-    if (type == MD_SPAN_IMG)
-        --static_cast<ParseState *>(userdata)->imageDepth;
+    if (type == MD_SPAN_IMG) {
+        auto &state = *static_cast<ParseState *>(userdata);
+        const QString syntax = state.imageLabels.takeLast();
+        Node &image = state.stack.last();
+        setImageLabel(image, inlineText(image), syntax);
+        if (!state.imageLabels.isEmpty())
+            state.imageLabels.last() += syntax;
+    }
     return finishNode(userdata);
 }
 
@@ -191,7 +232,7 @@ void appendText(ParseState &state, const char *text, int size, const QString &de
 {
     if (decoded.isEmpty())
         return;
-    if (type != MD_TEXT_NULLCHAR && state.imageDepth == 0) {
+    if (type != MD_TEXT_NULLCHAR && state.imageLabels.isEmpty()) {
         state.recordPreviewText(text, size, decoded,
                                 type == MD_TEXT_CODE && state.stack.last().type == QLatin1String("codeBlock"));
     }
@@ -209,7 +250,7 @@ void appendText(ParseState &state, const char *text, int size, const QString &de
 
 void appendNormalText(ParseState &state, const char *text, int size, const QString &decoded)
 {
-    if (state.imageDepth > 0 || !decoded.contains(QStringLiteral("![["))) {
+    if (!state.imageLabels.isEmpty() || !decoded.contains(QStringLiteral("![["))) {
         appendText(state, text, size, decoded, MD_TEXT_NORMAL);
         return;
     }
@@ -237,7 +278,8 @@ void appendNormalText(ParseState &state, const char *text, int size, const QStri
         image.attributes.insert(QStringLiteral("wikiEmbed"), true);
         image.attributes.insert(QStringLiteral("destination"), imagePath);
         image.attributes.insert(QStringLiteral("invert"), invert);
-        image.attributes.insert(QStringLiteral("sizeHint"), match.captured(2).trimmed());
+        const QString label = match.captured(2).trimmed();
+        setImageLabel(image, label, label);
         state.stack.last().children.append(image);
 
         previous = match.capturedEnd();
@@ -255,9 +297,32 @@ int textCallback(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *user
     if (type == MD_TEXT_SOFTBR || type == MD_TEXT_BR) {
         node.type = type == MD_TEXT_SOFTBR ? QStringLiteral("softBreak") : QStringLiteral("hardBreak");
         state->stack.last().children.append(node);
+        if (!state->imageLabels.isEmpty())
+            state->imageLabels.last() += QLatin1Char(' ');
     } else {
-        const QString decoded = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
-                                                       : QString::fromUtf8(text, int(size));
+        QString decoded = type == MD_TEXT_NULLCHAR ? QString(QChar(0xfffd))
+                                                 : QString::fromUtf8(text, int(size));
+        if (!state->imageLabels.isEmpty()) {
+            QString &label = state->imageLabels.last();
+            // md4c reports an escaped pipe as a one-byte run starting after the backslash.
+            const char *input = state->utf8.constData();
+            const quintptr offset = reinterpret_cast<quintptr>(text) - reinterpret_cast<quintptr>(input);
+            int backslashes = 0;
+            if (type == MD_TEXT_NORMAL && size == 1 && *text == '|' && offset < quintptr(state->utf8.size())) {
+                for (int i = int(offset); i > 0 && input[i - 1] == '\\'; --i)
+                    ++backslashes;
+            }
+            static const QRegularExpression digitEntity(QStringLiteral(R"(^&#(4[89]|5[0-7]);$)"));
+            const auto digit = type == MD_TEXT_ENTITY ? digitEntity.match(decoded) : QRegularExpressionMatch();
+            if (digit.hasMatch())
+                decoded = QChar(ushort(digit.captured(1).toInt()));
+
+            // Keep the offsets aligned while excluding escaped delimiters and digits from size syntax.
+            if (backslashes % 2 != 0 || digit.hasMatch())
+                label += QLatin1Char('!');
+            else
+                label += QString(decoded).replace(QLatin1Char('\\'), QLatin1Char('!'));
+        }
         if (type == MD_TEXT_NORMAL)
             appendNormalText(*state, text, int(size), decoded);
         else
@@ -311,44 +376,35 @@ bool sameNode(const Node &left, const Node &right, bool ignoreTaskOffsets = fals
     return true;
 }
 
-QString imageText(const Node &node)
+bool findHeading(const QVector<Node> &nodes, const QString &fragment, int regionStart,
+                 QHash<QString, int> &slugs, int &literalMatch)
 {
-    if (node.type == QLatin1String("text"))
-        return node.text;
-    if (node.type == QLatin1String("softBreak") || node.type == QLatin1String("hardBreak"))
-        return QStringLiteral(" ");
-    QString text;
-    for (const Node &child : node.children)
-        text += imageText(child);
-    return text;
-}
+    static const QRegularExpression punctuation(QStringLiteral(R"([^\p{L}\p{M}\p{N}_ -])"));
+    for (const Node &node : nodes) {
+        if (node.type == QLatin1String("heading")) {
+            const QString title = inlineText(node).trimmed().toLower();
+            if (literalMatch < 0 && title == fragment)
+                literalMatch = regionStart;
 
-struct ImageLabel
-{
-    QString caption;
-    QString size;
-};
-
-const QRegularExpression &imageSizeSuffix()
-{
-    static const QRegularExpression dimensions(QStringLiteral(R"((?:^|\|)([1-9]\d*(?:x[1-9]\d*)?)\s*$)"));
-    return dimensions;
-}
-
-ImageLabel splitImageLabel(const QString &text)
-{
-    const auto match = imageSizeSuffix().match(text.trimmed());
-    if (!match.hasMatch())
-        return {text.trimmed(), QString()};
-    // Keep the original label spelling when constructing source edits.
-    return {text.trimmed().left(match.capturedStart()).trimmed(), match.captured(1)};
-}
-
-ImageLabel nodeImageLabel(const Node &node)
-{
-    return splitImageLabel(node.attributes.value(QStringLiteral("wikiEmbed")).toBool()
-                           ? node.attributes.value(QStringLiteral("sizeHint")).toString()
-                           : imageText(node));
+            QString base = title;
+            base.remove(punctuation);
+            base.replace(QLatin1Char(' '), QLatin1Char('-'));
+            QString slug = base;
+            if (slugs.contains(base)) {
+                int suffix = slugs.value(base);
+                do {
+                    slug = base + QLatin1Char('-') + QString::number(++suffix);
+                } while (slugs.contains(slug));
+                slugs[base] = suffix;
+            }
+            slugs.insert(slug, 0);
+            if (slug == fragment)
+                return true;
+        }
+        if (findHeading(node.children, fragment, regionStart, slugs, literalMatch))
+            return true;
+    }
+    return false;
 }
 
 const Node *imageAt(const Node &node, int &index)
@@ -405,9 +461,7 @@ bool matchesImageEdit(const Node &before, const Node &after, int target, int &in
         if (index++ == target) {
             left.remove(QStringLiteral("sizeHint"));
             right.remove(QStringLiteral("sizeHint"));
-            const ImageLabel previous = nodeImageLabel(before);
-            const ImageLabel next = nodeImageLabel(after);
-            return left == right && previous.caption == next.caption && next.size == size;
+            return left == right && after.attributes.value(QStringLiteral("sizeHint")).toString() == size;
         }
         return sameNode(before, after);
     }
@@ -449,13 +503,25 @@ QString appendImageSize(const QString &label, const QString &size)
     return label + (size.isEmpty() || label.trimmed().isEmpty() ? QString() : QStringLiteral("|")) + size;
 }
 
-QString sizedImageLabel(const QString &raw, const QString &size)
+QString literalImageLabel(QString label)
 {
-    const auto match = imageSizeSuffix().match(raw);
-    QString caption = match.hasMatch() ? raw.left(match.capturedStart()) : raw;
-    if (!match.hasMatch() && splitImageLabel(raw).caption.isEmpty())
-        caption.clear();
-    return appendImageSize(caption, size);
+    const auto match = imageSizeMatch(label);
+    if (match.hasMatch()) {
+        const int start = match.capturedStart(1);
+        if (start > 0 && label.at(start - 1) == QLatin1Char('|'))
+            label.insert(start - 1, QLatin1Char('\\'));
+        // A bare number is also a size hint. Markdown cannot backslash-escape digits.
+        else
+            label.replace(start, 1, QStringLiteral("&#%1;").arg(label.at(start).unicode()));
+    }
+    return label;
+}
+
+QString sizedImageLabel(const QString &raw, const QString &size, bool wiki)
+{
+    const auto match = imageSizeMatch(raw);
+    const QString caption = match.hasMatch() ? raw.left(match.capturedStart()) : raw;
+    return appendImageSize(!wiki && size.isEmpty() ? literalImageLabel(caption) : caption, size);
 }
 
 qint64 imageEditBudget(const QString &source)
@@ -634,24 +700,23 @@ QString MarkdownParser::source() const { return m_source; }
 MarkdownAst *MarkdownParser::root() const { return m_root; }
 QString MarkdownParser::errorString() const { return m_errorString; }
 
-QVariantMap MarkdownParser::imageLabelParts(const QString &label) const
+int MarkdownParser::headingPosition(const QString &fragment) const
 {
-    const ImageLabel parts = splitImageLabel(label);
-    const int separator = parts.size.indexOf(QLatin1Char('x'));
-    bool widthOk = false;
-    bool heightOk = true;
-    const double width = parts.size.left(separator < 0 ? parts.size.size() : separator).toDouble(&widthOk);
-    const double height = separator < 0 ? 0 : parts.size.mid(separator + 1).toDouble(&heightOk);
-    if (!widthOk || !heightOk)
-        return {{QStringLiteral("caption"), label.trimmed()},
-                {QStringLiteral("width"), 0}, {QStringLiteral("height"), 0}};
-    return {{QStringLiteral("caption"), parts.caption},
-            {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
+    const QString target = fragment.trimmed().toLower();
+    if (target.isEmpty())
+        return -1;
+    QHash<QString, int> slugs;
+    int literalMatch = -1;
+    for (const MarkdownRegion *region : m_root->m_regions) {
+        if (findHeading(region->m_children, target, region->m_start, slugs, literalMatch))
+            return region->m_start;
+    }
+    return literalMatch;
 }
 
 QString MarkdownParser::imageLabelWithSize(const QString &label, int width, int height)
 {
-    return appendImageSize(label, imageSizeText(width, height));
+    return appendImageSize(literalImageLabel(label), imageSizeText(width, height));
 }
 
 QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex, int width, int height)
@@ -666,7 +731,7 @@ QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex,
     if (!image)
         return {};
     const QString size = imageSizeText(width, height);
-    if (nodeImageLabel(*image).size == size)
+    if (image->attributes.value(QStringLiteral("sizeHint")).toString() == size)
         return {{QStringLiteral("start"), 0}, {QStringLiteral("length"), 0},
                 {QStringLiteral("text"), QString()}};
 
@@ -704,11 +769,11 @@ QVariantMap MarkdownParser::imageSizeEdit(const QString &source, int imageIndex,
     return findImageEdit(source, *image, budget, [&](int, int start, int close, bool wiki) -> QVariantMap {
         if (wiki) {
             const QString raw = start < close ? source.mid(start + 1, close - start - 1) : QString();
-            const QString label = sizedImageLabel(raw, size);
+            const QString label = sizedImageLabel(raw, size, true);
             return tryEdit(start, close - start, label.isEmpty() ? QString() : QLatin1Char('|') + label);
         } else {
             const QString raw = source.mid(start, close - start);
-            const QString label = sizedImageLabel(raw, size);
+            const QString label = sizedImageLabel(raw, size, false);
             const int following = close + 1;
             const bool collapsed = source.midRef(following, 2) == QLatin1String("[]");
             const bool explicitDestination = source.midRef(following, 1) == QLatin1String("(")
