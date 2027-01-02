@@ -268,29 +268,34 @@ Item {
                 + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
     }
 
+    function imageLayout(attributes, listDepth) {
+        var dimensions = (attributes.sizeHint || "").split("x")
+        var width = Number(dimensions[0])
+        var height = Number(dimensions[1] || 0)
+        return {
+            width: isFinite(width) && isFinite(height) ? width : 0,
+            height: isFinite(width) && isFinite(height) ? height : 0,
+            listDepth: listDepth
+        }
+    }
+
     function renderImage(node, images, listDepth, linkDestination) {
         var attributes = node.attributes
         var wikiEmbed = !!attributes.wikiEmbed
         var destination = attributes.destination
-        var dimensions = (attributes.sizeHint || "").split("x")
-        var width = Number(dimensions[0])
-        var height = Number(dimensions[1] || 0)
         var label = attributes.caption
         if (wikiEmbed && !label)
             label = destination.substring(destination.lastIndexOf("/") + 1)
         var index = images.length
-        images.push({
-            destination: destination,
-            wikiEmbed: wikiEmbed,
-            displayDestination: document.imageDestination(destination, wikiEmbed)
-                                + (wikiEmbed && attributes.invert ? "#invert" : ""),
-            linkDestination: linkDestination || "",
-            invert: !!attributes.invert || /#invert$/.test(destination),
-            label: label,
-            width: isFinite(width) && isFinite(height) ? width : 0,
-            height: isFinite(width) && isFinite(height) ? height : 0,
-            listDepth: listDepth
-        })
+        var entry = imageLayout(attributes, listDepth)
+        entry.destination = destination
+        entry.wikiEmbed = wikiEmbed
+        entry.displayDestination = document.imageDestination(destination, wikiEmbed)
+                + (wikiEmbed && attributes.invert ? "#invert" : "")
+        entry.linkDestination = linkDestination || ""
+        entry.invert = !!attributes.invert || /#invert$/.test(destination)
+        entry.label = label
+        images.push(entry)
         return "<portlight-image-" + index + ">"
     }
 
@@ -300,12 +305,21 @@ Item {
         return document.previewImageUrl(entry.destination, entry.wikiEmbed, loadRemoteImages, fileIndex)
     }
 
+    function indentedWidth(availableWidth, listDepth) {
+        // Qt's rich text layout indents each list level by 40 pixels.
+        return Math.max(1, availableWidth - listDepth * 40)
+    }
+
     function imageSize(image, entry, availableWidth) {
-        var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
-        var requestedWidth = entry.width || image.implicitWidth
+        var maxWidth = indentedWidth(availableWidth, entry.listDepth)
+        var requestedWidth = entry.width || (image ? image.implicitWidth : maxWidth)
         var width = Math.min(maxWidth, requestedWidth)
-        var height = entry.height ? entry.height * (width / requestedWidth)
-                                  : image.implicitHeight * (width / image.implicitWidth)
+        // Use a stable 4:3 estimate when intrinsic dimensions are unavailable.
+        var height = width * 0.75
+        if (entry.height)
+            height = entry.height * (width / requestedWidth)
+        else if (image)
+            height = image.implicitHeight * (width / image.implicitWidth)
         return {
             width: Math.max(1, Math.round(width)),
             height: Math.max(1, Math.round(height))
@@ -549,6 +563,7 @@ Item {
         delegate: ListItem {
             id: row
             property var region: modelData
+            readonly property int scrollRegionIndex: index
             property bool editing: preview.activeRegionId === region.id
             property int imageRevision: 0
             property var contextImage: null
@@ -615,7 +630,6 @@ Item {
                         var overlay = imageOverlays.itemAt(Number(index))
                         var image = overlay ? overlay.stillImage : null
                         if (image && image.status === Image.Ready && image.implicitWidth > 0) {
-                            // Qt's rich text layout indents each list level by 40 pixels.
                             var size = preview.imageSize(image, entry, availableWidth)
                             return "<a href='preview-image:" + index + "'><img src='" + preview.transparentImage
                                     + "' width='" + size.width + "' height='" + size.height + "'/></a>"
@@ -835,8 +849,115 @@ Item {
                 onLoaded: preview.mountInput(item)
             }
         }
+    }
 
-        VerticalScrollDecorator {}
+    Rectangle {
+        id: scrollIndicator
+        readonly property var regionOffsets: buildRegionOffsets(parser.root.children,
+            Math.max(1, regionList.width - 2 * Theme.horizontalPageMargin), Theme.fontSizeMedium)
+        readonly property real progress: scrollProgress()
+
+        anchors.right: regionList.right
+        anchors.rightMargin: Math.round(Theme.paddingSmall / 2)
+        y: regionList.y + (regionList.height - height) * Math.max(0, progress)
+        width: Math.max(2, Math.round(Theme.paddingSmall / 3))
+        height: Math.min(Theme.itemSizeExtraSmall, regionList.height / 4)
+        radius: width / 2
+        color: Theme.highlightColor
+        opacity: regionList.moving && progress >= 0 ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        function buildRegionOffsets(regions, availableWidth, fontSize) {
+            var offsets = [0]
+            for (var i = 0; i < regions.length; ++i) {
+                var height = estimateNodesHeight(regions[i].children, availableWidth, fontSize, 0)
+                offsets.push(offsets[i] + Math.max(fontSize, height) + regionList.spacing)
+            }
+            return offsets
+        }
+
+        function estimateNodesHeight(nodes, availableWidth, fontSize, listDepth) {
+            var height = 0
+            for (var i = 0; i < nodes.length; ++i)
+                height += estimateNodeHeight(nodes[i], availableWidth, fontSize, listDepth)
+            return height
+        }
+
+        function estimateNodeHeight(node, availableWidth, fontSize, listDepth) {
+            var type = node.type
+            var lineHeight = fontSize * 1.25
+            if (type === "text") {
+                var lines = node.text.split("\n")
+                var charsPerLine = Math.max(1, preview.indentedWidth(availableWidth, listDepth) / (fontSize / 2))
+                var lineCount = 0
+                for (var i = 0; i < lines.length - 1; ++i)
+                    lineCount += Math.max(1, Math.ceil(lines[i].length / charsPerLine))
+                return (lineCount + lines[lines.length - 1].length / charsPerLine) * lineHeight
+            }
+            if (type === "softBreak" || type === "hardBreak" || type === "thematicBreak")
+                return lineHeight
+            if (type === "image") {
+                var attributes = node.attributes
+                if (!preview.loadRemoteImages && /^https?:\/\//i.test(attributes.destination))
+                    return lineHeight
+                return preview.imageSize(null, preview.imageLayout(attributes, listDepth), availableWidth).height
+            }
+
+            var children = node.children || []
+            if (type === "heading") {
+                var scale = [2, 1.5, 1.25, 1, 0.85, 0.75][node.attributes.level - 1] || 1
+                var headingFont = fontSize * scale
+                var headingLine = lineHeight * scale
+                var headingHeight = estimateNodesHeight(children, availableWidth, headingFont, listDepth)
+                return Math.max(1, Math.ceil(headingHeight / headingLine)) * headingLine + fontSize / 2
+            }
+            if (type === "orderedList" || type === "unorderedList")
+                return estimateNodesHeight(children, availableWidth, fontSize, listDepth + 1)
+
+            var height = estimateNodesHeight(children, availableWidth, fontSize, listDepth)
+            if (type === "paragraph" || type === "listItem" || type === "codeBlock")
+                return Math.max(1, Math.ceil(height / lineHeight)) * lineHeight
+            return height
+        }
+
+        function estimatedOffsetAt(y, offsets) {
+            var footer = regionList.footerItem
+            if (footer && y >= footer.y)
+                return offsets[offsets.length - 1]
+
+            var items = regionList.contentItem.children
+            for (var i = 0; i < items.length; ++i) {
+                var row = items[i]
+                var index = row.scrollRegionIndex
+                if (index === undefined || index < 0 || index + 1 >= offsets.length)
+                    continue
+                var span = row.height + regionList.spacing
+                if (y >= row.y && y < row.y + span) {
+                    var fraction = (y - row.y) / span
+                    return offsets[index] + fraction * (offsets[index + 1] - offsets[index])
+                }
+            }
+            return -1
+        }
+
+        function scrollProgress() {
+            var offsets = regionOffsets
+            if (offsets.length <= 1 || (regionList.atYBeginning && regionList.atYEnd))
+                return -1
+            if (regionList.atYBeginning)
+                return 0
+            if (regionList.atYEnd)
+                return 1
+
+            // Use off-screen estimates and interpolate within the rendered rows at the viewport edges.
+            var end = offsets[offsets.length - 1]
+            var top = estimatedOffsetAt(regionList.contentY, offsets)
+            var bottom = estimatedOffsetAt(regionList.contentY + regionList.height, offsets)
+            if (top < 0 || bottom < 0)
+                return -1
+            var after = Math.max(0, end - bottom)
+            return top + after > 0 ? top / (top + after) : 0
+        }
     }
 
     Component {
