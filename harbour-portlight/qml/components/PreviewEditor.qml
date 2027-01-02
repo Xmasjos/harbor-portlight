@@ -535,8 +535,6 @@ Item {
         clip: true
         model: parser.root.children
         spacing: Theme.paddingMedium
-        // Measure more off-screen regions to reduce changes in the scroll height estimate.
-        cacheBuffer: Math.ceil(height)
 
         MouseArea {
             parent: regionList.contentItem
@@ -551,6 +549,11 @@ Item {
         delegate: ListItem {
             id: row
             property var region: modelData
+            readonly property int scrollSourceEnd: {
+                var regions = parser.root.children
+                return index + 1 < regions.length ? regions[index + 1].sourceStart
+                                                   : region.sourceStart + region.sourceLength
+            }
             property bool editing: preview.activeRegionId === region.id
             property int imageRevision: 0
             property var contextImage: null
@@ -837,8 +840,62 @@ Item {
                 onLoaded: preview.mountInput(item)
             }
         }
+    }
 
-        VerticalScrollDecorator {}
+    Rectangle {
+        id: scrollIndicator
+        readonly property real progress: scrollProgress()
+
+        anchors.right: regionList.right
+        anchors.rightMargin: Math.round(Theme.paddingSmall / 2)
+        y: regionList.y + (regionList.height - height) * Math.max(0, progress)
+        width: Math.max(2, Math.round(Theme.paddingSmall / 3))
+        height: Math.min(Theme.itemSizeExtraSmall, regionList.height / 4)
+        radius: width / 2
+        color: Theme.highlightColor
+        opacity: regionList.moving && progress >= 0 ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        function sourceOffsetAt(y, end) {
+            var footer = regionList.footerItem
+            if (footer && y >= footer.y)
+                return end
+
+            var items = regionList.contentItem.children
+            for (var i = 0; i < items.length; ++i) {
+                var row = items[i]
+                if (row.scrollSourceEnd === undefined)
+                    continue
+                var span = row.height + regionList.spacing
+                if (y >= row.y && y < row.y + span) {
+                    var fraction = (y - row.y) / span
+                    return row.region.sourceStart + fraction * (row.scrollSourceEnd - row.region.sourceStart)
+                }
+            }
+            return -1
+        }
+
+        function scrollProgress() {
+            var regions = parser.root.children
+            if (!regions.length || (regionList.atYBeginning && regionList.atYEnd))
+                return -1
+            if (regionList.atYBeginning)
+                return 0
+            if (regionList.atYEnd)
+                return 1
+
+            // Estimate how much source lies above and below the visible window.
+            var first = regions[0].sourceStart
+            var last = regions[regions.length - 1]
+            var end = last.sourceStart + last.sourceLength
+            var top = sourceOffsetAt(regionList.contentY, end)
+            var bottom = sourceOffsetAt(regionList.contentY + regionList.height, end)
+            if (top < 0 || bottom < 0)
+                return -1
+            var before = Math.max(0, top - first)
+            var after = Math.max(0, end - bottom)
+            return before + after > 0 ? before / (before + after) : 0
+        }
     }
 
     Component {
