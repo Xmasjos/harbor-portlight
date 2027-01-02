@@ -947,7 +947,13 @@ QVariantMap MarkdownParser::previewOverlayRects(QObject *quickDocument) const
             const QTextLine line = layout->lineForTextPosition(position);
             if (!line.isValid())
                 continue;
-            const qreal left = qMin(line.cursorToX(position), line.cursorToX(position + 1));
+            // The next cursor can belong to a different bidi run. Find which side of
+            // the image's leading edge contains the inline object itself.
+            const qreal leading = line.cursorToX(position);
+            const qreal leftMidpoint = leading - image.width() / 2;
+            const bool imageOnLeft = leftMidpoint >= line.naturalTextRect().left()
+                    && line.xToCursor(leftMidpoint, QTextLine::CursorOnCharacter) == position;
+            const qreal left = imageOnLeft ? leading - image.width() : leading;
             const qreal x = blockRect.left() + left;
             const qreal lineTop = blockRect.top() + line.y();
             const QString anchor = format.anchorHref();
