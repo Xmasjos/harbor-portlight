@@ -2,19 +2,38 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 
 CoverBackground {
-    property string locationText: "Vault root"
+    id: coverPage
+    property string vaultName: ""
+    property string locationText: ""
     signal createNoteRequested()
     signal quickCaptureRequested()
 
-    Label {
+    Column {
         anchors.centerIn: parent
         width: parent.width - 2 * Theme.horizontalPageMargin
-        x: Theme.horizontalPageMargin
-        horizontalAlignment: Text.AlignHCenter
-        text: locationText
-        maximumLineCount: 3
-        wrapMode: Text.Wrap
-        truncationMode: TruncationMode.Fade
+        spacing: Theme.paddingSmall
+
+        Label {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: coverPage.vaultName || "Portlight"
+            textFormat: Text.PlainText
+            color: Theme.highlightColor
+            font.pixelSize: Theme.fontSizeMedium
+            truncationMode: TruncationMode.Fade
+        }
+
+        Label {
+            width: parent.width
+            visible: text.length > 0
+            horizontalAlignment: Text.AlignHCenter
+            text: coverPage.locationText
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontSizeSmall
+            maximumLineCount: 2
+            wrapMode: Text.Wrap
+            truncationMode: TruncationMode.Fade
+        }
     }
 
     CoverActionList {

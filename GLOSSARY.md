@@ -5,7 +5,7 @@ Portlight is an unofficial native SailfishOS companion for working with an exist
 ## Vault and notes
 
 **Vault**:
-A user's locally available collection of notes and related files; its files are the source of truth.
+A user's locally available collection of notes and related files; its files are the source of truth. A vault can have a custom display name without renaming its folder.
 
 **Note**:
 A Markdown file in a vault.

@@ -2,10 +2,13 @@
 #define VAULTBACKEND_H
 
 #include <QObject>
+#include <QHash>
 #include <QVariantMap>
 
 #include "vaultstore.h"
 #include "vaultwatchcontroller.h"
+
+class VaultIndex;
 
 class VaultBackend : public QObject
 {
@@ -18,12 +21,15 @@ public:
 
     QString vaultPath() const;
     Q_INVOKABLE bool setVaultPath(const QString &path);
+    Q_INVOKABLE QObject *acquireIndex(const QString &path);
+    Q_INVOKABLE void releaseIndex(QObject *index);
 
     Q_INVOKABLE void watchFolder(const QString &relativeFolder);
     Q_INVOKABLE void watchNote(const QString &relativePath);
     Q_INVOKABLE void unwatchNote();
 
     Q_INVOKABLE QVariantMap listVaultEntries(const QString &relativeFolder) const;
+    Q_INVOKABLE QVariantMap listBrowserEntries(const QString &relativeFolder) const;
     Q_INVOKABLE void searchNotesAsync(const QString &query, int requestId);
     Q_INVOKABLE QVariantMap readNote(const QString &relativePath) const;
     Q_INVOKABLE void readNoteAsync(const QString &relativePath, int requestId);
@@ -44,8 +50,14 @@ public:
     Q_INVOKABLE QVariantMap moveNote(const QString &relativePath, const QString &destinationPath) const;
 
 private:
+    VaultIndex *indexForVault(const QString &path);
+    void discardUnusedIndex(const QString &path);
+    void refreshIndexParent(const QString &relativePath) const;
+
     VaultStore m_store;
     VaultWatchController m_watchController;
+    QHash<QString, VaultIndex *> m_indexes;
+    QHash<VaultIndex *, int> m_indexUsers;
 
 signals:
     void folderChanged();

@@ -17,7 +17,7 @@ VaultWatchController::VaultWatchController(VaultStore *store, QObject *parent)
         if (QFileInfo::exists(path) && !m_watcher.files().contains(path)) {
             m_watcher.addPath(path);
         }
-        emit noteChanged(QDir(m_store->vaultPath()).relativeFilePath(path));
+        emit noteChanged(QDir(m_watchedNoteVault).relativeFilePath(path));
     });
 }
 
@@ -27,6 +27,7 @@ void VaultWatchController::watchFolder(const QString &relativeFolder)
     if (!directories.isEmpty()) {
         m_watcher.removePaths(directories);
     }
+    m_watchedFolderVault.clear();
 
     const QString cleanedFolder = QDir::cleanPath(relativeFolder);
     if (QDir::isAbsolutePath(relativeFolder) || cleanedFolder == QStringLiteral("..")
@@ -37,7 +38,8 @@ void VaultWatchController::watchFolder(const QString &relativeFolder)
     if (folder.isEmpty() || !QDir(folder).isReadable()) {
         return;
     }
-    m_watcher.addPath(folder);
+    if (m_watcher.addPath(folder))
+        m_watchedFolderVault = m_store->vaultPath();
 }
 
 void VaultWatchController::watchNote(const QString &relativePath)
@@ -49,6 +51,7 @@ void VaultWatchController::watchNote(const QString &relativePath)
 
     const QString path = m_store->safeNotePath(relativePath);
     m_watchedNotePath = path;
+    m_watchedNoteVault = path.isEmpty() ? QString() : m_store->vaultPath();
     if (!path.isEmpty()) {
         m_watcher.addPath(path);
     }
@@ -57,4 +60,16 @@ void VaultWatchController::watchNote(const QString &relativePath)
 void VaultWatchController::unwatchNote()
 {
     watchNote(QString());
+}
+
+void VaultWatchController::discardVault(const QString &vaultPath)
+{
+    if (m_watchedFolderVault == vaultPath) {
+        const QStringList directories = m_watcher.directories();
+        if (!directories.isEmpty())
+            m_watcher.removePaths(directories);
+        m_watchedFolderVault.clear();
+    }
+    if (m_watchedNoteVault == vaultPath)
+        unwatchNote();
 }

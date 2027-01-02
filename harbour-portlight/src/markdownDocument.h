@@ -3,6 +3,7 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QThread>
 #include <QVariantMap>
 
@@ -45,6 +46,21 @@ public:
     Q_INVOKABLE QString editorText(int start, int length) const;
     Q_INVOKABLE int editorPosition(int sourcePosition) const;
     Q_INVOKABLE int sourcePosition(int start, int length, int editorPosition) const;
+    Q_INVOKABLE QString previewImageUrl(const QString &destination, bool wikiEmbed,
+                                        bool loadRemoteImages, QObject *fileIndex);
+    Q_INVOKABLE void reportImageStatus(const QString &destination, bool loaded);
+    Q_INVOKABLE QVariantMap resolvePreviewLink(const QString &destination, QObject *fileIndex) const;
+    Q_INVOKABLE QVariantMap listAttachmentEntries(const QString &folder, QObject *fileIndex) const;
+    Q_INVOKABLE QString externalAttachmentUrl(const QString &source, bool embedImage) const;
+    Q_INVOKABLE QString imageDestination(const QString &destination, bool wikiEmbed) const;
+    Q_INVOKABLE QString insertAttachment(int start, int end, const QString &expectedContents,
+                                         const QString &expectedPath, const QString &source,
+                                         const QString &kind, QObject *fileIndex,
+                                         const QString &attachmentFolder, const QVariantMap &options);
+    Q_INVOKABLE QString resizeImage(int start, int length, int imageIndex, const QString &expectedContents,
+                                    const QString &expectedPath, int width, int height);
+    Q_INVOKABLE QString removeImage(int start, int length, int imageIndex, const QString &expectedContents,
+                                    const QString &expectedPath);
     Q_INVOKABLE void observeEditor(QObject *quickDocument, QObject *textEdit, QObject *input);
     Q_INVOKABLE int applyEditorText(int start, int length, const QString &text);
     Q_INVOKABLE bool replaceSelection(QObject *quickDocument, int start, int end,
@@ -59,6 +75,8 @@ signals:
     void errorOccurred(const QString &message);
 
 private:
+    QString applyImageEdit(int start, int length, int imageIndex, const QString &expectedContents,
+                           const QString &expectedPath, bool remove, int width, int height);
     bool eventFilter(QObject *watched, QEvent *event) override;
     enum Operation { Idle, Loading, Saving, Checking };
 
@@ -69,12 +87,14 @@ private:
     void checkFile();
     void updateWatcher();
     void finishOperation();
+    void reportImageFailure(const QString &destination, const char *reason);
 
     QString m_vaultPath;
     QString m_relativePath;
     QString m_contents;
     QString m_baseline;
     QString m_savingContents;
+    QSet<QString> m_reportedImageFailures;
     QMetaObject::Connection m_editorChange;
     QPointer<QObject> m_textEdit;
     QPointer<QObject> m_input;

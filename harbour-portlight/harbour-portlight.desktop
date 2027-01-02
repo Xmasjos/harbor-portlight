@@ -17,4 +17,4 @@ OrganizationName=org.myorg
 # ApplicationName does not have to be identical to Name
 ApplicationName=harbour-portlight
 # Add the required permissions here
-Permissions=Documents;WebView
+Permissions=Documents;WebView;Pictures;MediaIndexing;Internet

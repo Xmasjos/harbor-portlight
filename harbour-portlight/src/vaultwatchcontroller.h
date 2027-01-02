@@ -16,6 +16,7 @@ public:
     void watchFolder(const QString &relativeFolder);
     void watchNote(const QString &relativePath);
     void unwatchNote();
+    void discardVault(const QString &vaultPath);
 
 signals:
     void folderChanged();
@@ -23,7 +24,9 @@ signals:
 
 private:
     VaultStore *m_store;
+    QString m_watchedFolderVault;
     QString m_watchedNotePath;
+    QString m_watchedNoteVault;
     QFileSystemWatcher m_watcher;
 };
 

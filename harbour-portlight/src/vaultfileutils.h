@@ -3,11 +3,25 @@
 
 #include <QFileInfo>
 #include <QMimeDatabase>
+#include <QStringList>
 
 namespace VaultFileUtils {
 
+inline bool isImageFile(const QFileInfo &file)
+{
+    static const QStringList imageExtensions = {
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("avif"),
+        QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp"),
+        QStringLiteral("svg"), QStringLiteral("heic"), QStringLiteral("tif"),
+        QStringLiteral("tiff")
+    };
+    return imageExtensions.contains(file.suffix().toLower());
+}
+
 inline bool isTextNote(const QFileInfo &file, const QMimeDatabase &mimeDatabase)
 {
+    if (isImageFile(file))
+        return false;
     const QString suffix = file.suffix().toLower();
     if (suffix == QStringLiteral("md") || suffix == QStringLiteral("markdown")) {
         return true;

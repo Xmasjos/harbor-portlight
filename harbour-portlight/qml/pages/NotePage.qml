@@ -1,5 +1,6 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 import harbour.portlight 1.0
 import "../components"
 
@@ -8,6 +9,8 @@ Page {
 
     property string noteVault
     property string notePath
+    property string noteHeading: ""
+    property var fileIndex: null
     property bool usePreview: true
     property bool focusSourceOnOpen: false
     property string notice: ""
@@ -23,6 +26,71 @@ Page {
     function flush() {
         if (surface.item)
             surface.item.flush()
+    }
+
+    function beginAttachmentInsertion(kind, start, end) {
+        var target = {
+            kind: kind,
+            insertionStart: start,
+            insertionEnd: end,
+            expectedContents: noteDocument.editorContents,
+            expectedPath: noteDocument.relativePath
+        }
+        if (kind === "vault") {
+            var page = notePage
+            pageStack.push(vaultFilePicker, {
+                fileSelectionCallback: function(path) {
+                    page.insertSelectedAttachment(target, path)
+                    pageStack.pop(page)
+                }
+            })
+        } else if (kind === "gallery") {
+            pageStack.push(galleryImagePicker, { insertionTarget: target })
+        } else if (kind === "external") {
+            pageStack.push(attachUrlDialog, target)
+        }
+    }
+
+    function insertSelectedAttachment(target, path) {
+        var error = noteDocument.insertAttachment(target.insertionStart, target.insertionEnd,
+                                                  target.expectedContents, target.expectedPath,
+                                                  path, target.kind, fileIndex,
+                                                  appWindow.attachmentFolder(noteVault), {})
+        if (error)
+            notice = error
+    }
+
+    function resizeImage(target, width, height) {
+        var error = noteDocument.resizeImage(target.start, target.length, target.imageIndex,
+                                             target.expectedContents, target.expectedPath, width, height)
+        if (error)
+            notice = error
+    }
+
+    function requestImageRemoval(target, imageItem) {
+        var page = notePage
+        var action = function() {
+            if (page)
+                page.removeImage(target)
+        }
+        var message = qsTr("Removing image")
+        // Missing images and thumbnails leave too little room for the countdown.
+        if (imageItem && imageItem.visible && imageItem.width >= 2 * Theme.itemSizeLarge
+                && imageItem.height >= Theme.itemSizeMedium)
+            Remorse.itemAction(imageItem, message, action)
+        else
+            Remorse.popupAction(page, message, action)
+    }
+
+    function removeImage(target) {
+        // A remorse callback can run after the user has left the preview.
+        if (status !== PageStatus.Active || !usePreview || !surface.item)
+            return
+        surface.item.finishEditing()
+        var error = noteDocument.removeImage(target.start, target.length, target.imageIndex,
+                                             target.expectedContents, target.expectedPath)
+        if (error)
+            notice = error
     }
 
     function switchEditor() {
@@ -90,12 +158,16 @@ Page {
         if (status !== PageStatus.Active)
             return
 
-        appWindow.currentNote = noteDocument.relativePath || notePath
+        appWindow.setCurrentNoteLocation(noteVault, noteDocument.relativePath || notePath)
         reloadIfReady()
         renameIfReady(true)
     }
 
-    Component.onCompleted: noteDocument.open(noteVault, notePath)
+    Component.onCompleted: {
+        fileIndex = vault.acquireIndex(noteVault)
+        noteDocument.open(noteVault, notePath)
+    }
+    Component.onDestruction: vault.releaseIndex(fileIndex)
 
     MarkdownDocument {
         id: noteDocument
@@ -103,7 +175,7 @@ Page {
         onPathChanged: {
             fileNameField.text = fileName
             if (notePage.status === PageStatus.Active)
-                appWindow.currentNote = relativePath
+                appWindow.setCurrentNoteLocation(notePage.noteVault, relativePath)
         }
         onEditorContentsChanged: {
             if (noteDocument.ready && !noteDocument.loading) {
@@ -224,7 +296,11 @@ Page {
             width: parent.width
             active: noteDocument.ready && !noteDocument.loading
             sourceComponent: notePage.usePreview ? previewComponent : wholeNoteComponent
-            onLoaded: item.start()
+            onLoaded: {
+                item.start()
+                if (notePage.usePreview)
+                    notePage.noteHeading = ""
+            }
         }
     }
 
@@ -233,10 +309,81 @@ Page {
 
         PreviewEditor {
             document: noteDocument
+            fileIndex: notePage.fileIndex
             initialSourcePosition: notePage.editorPosition
+            initialHeading: notePage.noteHeading
             showToolbar: appWindow.showEditingToolbar
+            loadRemoteImages: appWindow.loadRemoteImages
             pageActive: notePage.status === PageStatus.Active
             onSourceEditorRequested: notePage.switchEditor()
+            onAttachmentInsertionRequested: notePage.beginAttachmentInsertion(kind, start, end)
+            onImageResizeRequested: pageStack.push(resizeImageDialog, { target: imageTarget })
+            onImageRemoveRequested: notePage.requestImageRemoval(imageTarget, imageItem)
+            onHeadingNotFound: notePage.notice = qsTr("Linked heading not found")
+            onImageActivated: {
+                if (linkDestination) {
+                    var target = noteDocument.resolvePreviewLink(linkDestination, notePage.fileIndex)
+                    if (target.type === "note") {
+                        appWindow.openVaultNote(notePage.noteVault, target.path, false, target.heading)
+                    } else if (target.type === "image") {
+                        pageStack.push(imagePage, { imagePath: target.path, imageSource: target.url })
+                    } else if (target.type === "external") {
+                        if (!Qt.openUrlExternally(target.url))
+                            notePage.notice = qsTr("Unable to open image link")
+                    } else if (target.error === "Vault index is not ready") {
+                        notePage.notice = qsTr("Vault is still indexing")
+                    } else {
+                        notePage.notice = qsTr("Unable to open image link")
+                    }
+                } else {
+                    pageStack.push(imagePage, { imagePath: label || source, imageSource: source, invert: invert })
+                }
+            }
+        }
+    }
+
+    Component {
+        id: imagePage
+        ImagePage {}
+    }
+
+    Component {
+        id: attachUrlDialog
+        AttachUrlDialog {
+            document: noteDocument
+            fileIndex: notePage.fileIndex
+            onInsertionFailed: notePage.notice = message
+        }
+    }
+
+    Component {
+        id: resizeImageDialog
+        ResizeImageDialog {
+            onResizeAccepted: notePage.resizeImage(target, widthPixels, heightPixels)
+        }
+    }
+
+    Component {
+        id: vaultFilePicker
+        VaultBrowserPage {
+            vaultBrowserPageComponent: vaultFilePicker
+            fileSelectionMode: true
+            fileSelectionDocument: noteDocument
+            fileSelectionIndex: notePage.fileIndex
+        }
+    }
+
+    Component {
+        id: galleryImagePicker
+        ImagePickerPage {
+            property var insertionTarget
+
+            onSelectedContentPropertiesChanged: {
+                if (!insertionTarget || !selectedContentProperties || !selectedContentProperties.filePath)
+                    return
+                notePage.insertSelectedAttachment(insertionTarget, selectedContentProperties.filePath)
+                insertionTarget = null
+            }
         }
     }
 

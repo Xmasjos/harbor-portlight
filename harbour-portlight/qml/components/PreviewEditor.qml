@@ -6,9 +6,13 @@ Item {
     id: preview
 
     property var document
+    property var fileIndex
     property bool showToolbar: true
+    property bool loadRemoteImages: true
     property bool pageActive: true
     property int initialSourcePosition: -1
+    property string initialHeading: ""
+    property string pendingHeading: ""
     property int activeRegionId: -1
     property var activeInput: null
     property int editStart: 0
@@ -22,11 +26,20 @@ Item {
     readonly property bool emptyNote: document && document.editorContents.length === 0
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
+    readonly property string transparentImage: "data:image/svg+xml;base64,"
+            + Qt.btoa("<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>")
+    readonly property int imageDecodeLimit: Math.max(Screen.width, Screen.height)
 
     signal sourceEditorRequested()
+    signal imageActivated(string source, string label, string linkDestination, bool invert)
+    signal attachmentInsertionRequested(string kind, int start, int end)
+    signal imageResizeRequested(var imageTarget)
+    signal imageRemoveRequested(var imageTarget, var imageItem)
+    signal headingNotFound()
 
     function start() {
         pendingAnchor = initialSourcePosition
+        pendingHeading = initialHeading
         pendingEdit = false
         refresh()
         if (!parser.parsing)
@@ -128,7 +141,52 @@ Item {
         finishEditing()
     }
 
+    function imageContextTarget(region, entry, index, image, availableWidth, anchor) {
+        if (parser.parsing || !document.ready)
+            return null
+        flush()
+        var contents = document.editorContents
+        // Changes to a different region can alter this image's parsed context.
+        // Do not offer source-changing actions against a stale rendered tree.
+        if (contents !== parser.source) {
+            finishEditing()
+            return null
+        }
+        var loaded = image && image.status === Image.Ready && image.implicitWidth > 0
+        var initialWidth = entry.width || (loaded ? imageSize(image, entry, availableWidth).width : 0)
+        var ratio = loaded ? image.implicitHeight / image.implicitWidth : 0
+        var target = {
+            start: region.sourceStart, length: region.sourceLength, imageIndex: index, anchor: anchor,
+            expectedContents: contents, expectedPath: document.relativePath,
+            destination: entry.displayDestination,
+            width: entry.width, height: entry.height,
+            initialWidth: initialWidth,
+            initialHeight: entry.height || Math.round(initialWidth * ratio),
+            naturalRatio: ratio
+        }
+        finishEditing()
+        return target
+    }
+
+    function editImageSource(target) {
+        if (!target || target.expectedContents !== document.editorContents
+                || target.expectedPath !== document.relativePath)
+            return
+        pendingAnchor = target.anchor
+        pendingEdit = true
+        if (!parser.parsing)
+            openPendingRegion()
+    }
+
     function openPendingRegion() {
+        if (pendingHeading) {
+            var headingPosition = parser.headingPosition(pendingHeading)
+            pendingHeading = ""
+            if (headingPosition >= 0)
+                pendingAnchor = headingPosition
+            else
+                headingNotFound()
+        }
         if (pendingAnchor < 0)
             return
         var anchor = pendingAnchor
@@ -210,29 +268,82 @@ Item {
                 + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
     }
 
-    function renderChildren(nodes, parentType, listDepth, strikeTaskText) {
+    function renderImage(node, images, listDepth, linkDestination) {
+        var attributes = node.attributes
+        var wikiEmbed = !!attributes.wikiEmbed
+        var destination = attributes.destination
+        var dimensions = (attributes.sizeHint || "").split("x")
+        var width = Number(dimensions[0])
+        var height = Number(dimensions[1] || 0)
+        var label = attributes.caption
+        if (wikiEmbed && !label)
+            label = destination.substring(destination.lastIndexOf("/") + 1)
+        var index = images.length
+        images.push({
+            destination: destination,
+            wikiEmbed: wikiEmbed,
+            displayDestination: document.imageDestination(destination, wikiEmbed)
+                                + (wikiEmbed && attributes.invert ? "#invert" : ""),
+            linkDestination: linkDestination || "",
+            invert: !!attributes.invert || /#invert$/.test(destination),
+            label: label,
+            width: isFinite(width) && isFinite(height) ? width : 0,
+            height: isFinite(width) && isFinite(height) ? height : 0,
+            listDepth: listDepth
+        })
+        return "<portlight-image-" + index + ">"
+    }
+
+    function resolveImage(entry) {
+        if (!document.relativePath)
+            return ""
+        return document.previewImageUrl(entry.destination, entry.wikiEmbed, loadRemoteImages, fileIndex)
+    }
+
+    function imageSize(image, entry, availableWidth) {
+        var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
+        var requestedWidth = entry.width || image.implicitWidth
+        var width = Math.min(maxWidth, requestedWidth)
+        var height = entry.height ? entry.height * (width / requestedWidth)
+                                  : image.implicitHeight * (width / image.implicitWidth)
+        return {
+            width: Math.max(1, Math.round(width)),
+            height: Math.max(1, Math.round(height))
+        }
+    }
+
+    function animatedImage(entry) {
+        return /\.gif(?:[?#]|$)/i.test(entry.destination)
+    }
+
+    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText, linkDestination) {
         var result = ""
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i]
-            var content = renderNode(node, parentType, listDepth, strikeTaskText && node.type === "paragraph")
+            var content = renderNode(node, parentType, listDepth, images,
+                                     strikeTaskText && node.type === "paragraph", linkDestination)
             result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
         }
         return result
     }
 
-    function renderNode(node, parentType, listDepth, strikeParagraph) {
+    function renderNode(node, parentType, listDepth, images, strikeParagraph, linkDestination) {
         if (node.type === "text")
             return escapeHtml(node.text)
         if (node.type === "hardBreak" || node.type === "softBreak")
             return "<br/>"
         if (node.type === "thematicBreak")
             return "<hr/>"
+        if (node.type === "image")
+            return renderImage(node, images, listDepth, linkDestination)
 
         var attributes = node.attributes || {}
         var isTask = node.type === "listItem" && attributes.task
         var isList = node.type === "orderedList" || node.type === "unorderedList"
-        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0),
-                                     isTask && attributes.checked)
+        if (node.type === "link")
+            linkDestination = attributes.destination
+        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), images,
+                                     isTask && attributes.checked, linkDestination)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
         var tags = {
@@ -296,12 +407,23 @@ Item {
     function applyCommand(command) {
         if (!activeInput)
             return
+        var attachmentKind = ({ attachVault: "vault", attachGallery: "gallery", attachUrl: "external" })[command]
+        if (attachmentKind)
+            activeInput.flush()
         var draft = activeInput.committedText
         var start = activeInput.selectionStart
         var end = activeInput.selectionEnd
         if (toolbarSelection && toolbarSelection.input === activeInput && toolbarSelection.text === draft) {
             start = toolbarSelection.start
             end = toolbarSelection.end
+        }
+
+        if (attachmentKind) {
+            var sourceStart = document.sourcePosition(activeInput.sourceStart, activeInput.sourceLength, start)
+            var sourceEnd = document.sourcePosition(activeInput.sourceStart, activeInput.sourceLength, end)
+            finishEditing()
+            attachmentInsertionRequested(attachmentKind, sourceStart, sourceEnd)
+            return
         }
 
         if (command === "bold" || command === "italic" || command === "strike" || command === "inlineCode") {
@@ -326,17 +448,6 @@ Item {
             }
             activeInput.replaceRange(start, end, marker + selected + marker,
                          start + marker.length + padding, end + marker.length + padding)
-            return
-        }
-
-        if (command === "link") {
-            var label = draft.substring(start, end)
-            if (!label.length) {
-                activeInput.replaceRange(start, end, "[text](url)", start + 1, start + 5)
-            } else {
-                var urlStart = start + label.length + 3
-                activeInput.replaceRange(start, end, "[" + label + "](url)", urlStart, urlStart + 3)
-            }
             return
         }
 
@@ -435,19 +546,92 @@ Item {
             onClicked: preview.finishEditing()
         }
 
-        delegate: Item {
+        delegate: ListItem {
             id: row
             property var region: modelData
             property bool editing: preview.activeRegionId === region.id
+            property int imageRevision: 0
+            property var contextImage: null
+            readonly property var content: {
+                if (!preview.document.relativePath)
+                    return { markup: "", images: [] }
+                var images = []
+                var markup = preview.renderChildren(region.children, "", 0, images)
+                return { markup: markup, images: images }
+            }
             width: ListView.view.width
-            height: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
+            contentHeight: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
+            openMenuOnPressAndHold: false
+
+            menu: ContextMenu {
+                id: imageMenu
+                onClosed: row.contextImage = null
+
+                MenuLabel {
+                    visible: row.contextImage && row.contextImage.destination
+                    text: row.contextImage ? row.contextImage.destination : ""
+                }
+                MenuItem {
+                    text: qsTr("Edit source")
+                    onClicked: if (row.contextImage) preview.editImageSource(row.contextImage)
+                }
+                MenuItem {
+                    text: qsTr("Resize image")
+                    onClicked: if (row.contextImage) preview.imageResizeRequested(row.contextImage)
+                }
+                MenuItem {
+                    text: qsTr("Copy image path")
+                    enabled: !!row.contextImage && row.contextImage.destination.length > 0
+                    onClicked: {
+                        if (!row.contextImage)
+                            return
+                        var path = row.contextImage.destination
+                        Clipboard.text = path
+                        Notices.show(qsTr("Copied image path: %1").arg(path), Notice.Short, Notice.Top)
+                    }
+                }
+                MenuItem {
+                    text: qsTr("Remove image")
+                    onClicked: {
+                        if (row.contextImage)
+                            preview.imageRemoveRequested(row.contextImage,
+                                                         imageOverlays.itemAt(row.contextImage.imageIndex))
+                    }
+                }
+            }
 
             TextEdit {
                 id: rendered
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: !row.editing
-                text: preview.renderChildren(row.region.children, "", 0)
+                text: {
+                    // Repeater.itemAt() itself has no change notification.
+                    var revision = row.imageRevision
+                    var availableWidth = width
+                    var images = row.content.images
+                    return row.content.markup.replace(/<portlight-image-(\d+)>/g, function(tag, index) {
+                        var entry = images[Number(index)]
+                        var overlay = imageOverlays.itemAt(Number(index))
+                        var image = overlay ? overlay.stillImage : null
+                        if (image && image.status === Image.Ready && image.implicitWidth > 0) {
+                            // Qt's rich text layout indents each list level by 40 pixels.
+                            var size = preview.imageSize(image, entry, availableWidth)
+                            return "<a href='preview-image:" + index + "'><img src='" + preview.transparentImage
+                                    + "' width='" + size.width + "' height='" + size.height + "'/></a>"
+                        }
+                        var label = entry.label
+                        if (overlay && (overlay.gifFailed || image.status === Image.Error)) {
+                            var unavailable = qsTr("Image unavailable or unsupported")
+                            label = label ? unavailable + ": " + label : unavailable
+                        }
+                        if (!label)
+                            label = overlay && (overlay.gifLoading || image.status === Image.Loading)
+                                    ? qsTr("Loading image…") : qsTr("Image unavailable")
+                        return "<a href='preview-image:" + index + "' style='text-decoration:none;color:"
+                                + Theme.secondaryColor + "'>" + preview.escapeHtml(label) + "</a>"
+                    })
+                }
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 readOnly: true
@@ -457,17 +641,160 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
+                    property bool held: false
+                    onPressed: held = false
+                    function editRegion(x, y) {
+                        if (parser.parsing)
+                            return
+                        var position = rendered.positionAt(x, y)
+                        var children = row.region.children
+                        var preformatted = children.length === 1 && children[0].type === "codeBlock"
+                        var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
+                                row.region.sourceLength, rendered.textDocument, position, preformatted)
+                        preview.selectRegion(row.region, anchor)
+                    }
+
                     onClicked: {
-                        var task = /^task:(\d+)$/.exec(rendered.linkAt(mouse.x, mouse.y))
+                        if (held)
+                            return
+                        var link = rendered.linkAt(mouse.x, mouse.y)
+                        var task = /^task:(\d+)$/.exec(link)
+                        var image = /^preview-image:(\d+)$/.exec(link)
                         if (task) {
                             preview.toggleTask(row.region, Number(task[1]))
-                        } else if (!parser.parsing) {
-                            var position = rendered.positionAt(mouse.x, mouse.y)
-                            var children = row.region.children
-                            var preformatted = children.length === 1 && children[0].type === "codeBlock"
-                            var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
-                                    row.region.sourceLength, rendered.getText(0, position), preformatted)
-                            preview.selectRegion(row.region, anchor)
+                        } else if (image && !parser.parsing) {
+                            var entry = row.content.images[Number(image[1])]
+                            var url = entry ? preview.resolveImage(entry) : ""
+                            if (entry && (url || entry.linkDestination))
+                                preview.imageActivated(url, entry.label, entry.linkDestination, entry.invert)
+                            else
+                                editRegion(mouse.x, mouse.y)
+                        } else {
+                            editRegion(mouse.x, mouse.y)
+                        }
+                    }
+                    onPressAndHold: {
+                        held = true
+                        var match = /^preview-image:(\d+)$/.exec(rendered.linkAt(mouse.x, mouse.y))
+                        if (!match) {
+                            editRegion(mouse.x, mouse.y)
+                            return
+                        }
+                        var index = Number(match[1])
+                        var entry = row.content.images[index]
+                        if (!entry)
+                            return
+                        var anchor = parser.sourcePositionForPreview(row.region.sourceStart,
+                                row.region.sourceLength, rendered.textDocument, rendered.positionAt(mouse.x, mouse.y))
+                        var overlay = imageOverlays.itemAt(index)
+                        var target = preview.imageContextTarget(row.region, entry, index,
+                                                               overlay ? overlay.stillImage : null,
+                                                               rendered.width, anchor)
+                        if (target) {
+                            row.contextImage = target
+                            row.openMenu({})
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                id: imageOverlays
+                model: row.content.images
+                onItemAdded: ++row.imageRevision
+                onItemRemoved: ++row.imageRevision
+                delegate: Item {
+                    id: imageOverlay
+                    property alias stillImage: stillImage
+                    property var entry: modelData
+                    readonly property string imageUrl: {
+                        // Keep the displayed image during a rescan. A fresh lookup still checks readiness.
+                        var scanRevision = preview.fileIndex ? preview.fileIndex.scanRevision : 0
+                        return preview.resolveImage(entry)
+                    }
+                    property bool animated: preview.animatedImage(entry)
+                    property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
+                    readonly property bool gifLoading: gif.status === GifSource.Loading
+                    readonly property bool gifFailed: gif.status === GifSource.Error
+                    property rect imageRect: {
+                        var text = rendered.text
+                        var layoutWidth = rendered.width
+                        var layoutHeight = rendered.height
+                        var revision = row.imageRevision
+                        return parser.previewImageRect(rendered.textDocument, index)
+                    }
+                    x: rendered.x + imageRect.x
+                    y: rendered.y + imageRect.y
+                    width: imageRect.width
+                    height: imageRect.height
+                    visible: !row.editing && width > 0 && height > 0
+                    GifSource {
+                        id: gif
+                        source: imageOverlay.animated ? imageOverlay.imageUrl : ""
+                        onChanged: {
+                            if (status === GifSource.Error)
+                                preview.document.reportImageStatus(imageOverlay.entry.destination, false)
+                        }
+                    }
+                    Image {
+                        id: stillImage
+                        anchors.fill: parent
+                        source: imageOverlay.animated ? gif.fileUrl : imageOverlay.imageUrl
+                        sourceSize.width: preview.imageDecodeLimit
+                        sourceSize.height: preview.imageDecodeLimit
+                        fillMode: Image.Stretch
+                        asynchronous: true
+                        visible: !effects.item || effects.item.showStill
+                        onStatusChanged: {
+                            if (status === Image.Ready || status === Image.Error)
+                                preview.document.reportImageStatus(imageOverlay.entry.destination,
+                                                                   status === Image.Ready)
+                        }
+                    }
+                    Loader {
+                        id: effects
+                        anchors.fill: parent
+                        active: imageOverlay.visible && (imageOverlay.animated || imageOverlay.inverted)
+                        sourceComponent: Component {
+                            Item {
+                                property bool showStill: (!imageOverlay.animated || animation.status === Image.Error)
+                                                         && (!imageOverlay.inverted || inversion.status === ShaderEffect.Error)
+                                AnimatedImage {
+                                    id: animation
+                                    anchors.fill: parent
+                                    visible: imageOverlay.animated && status !== Image.Error
+                                             && (!imageOverlay.inverted || inversion.status === ShaderEffect.Error)
+                                    source: gif.fileUrl
+                                    fillMode: Image.Stretch
+                                    playing: preview.pageActive && !row.editing
+                                    cache: false
+                                }
+                                ImageInversion {
+                                    id: inversion
+                                    anchors.fill: parent
+                                    visible: imageOverlay.inverted && status !== ShaderEffect.Error
+                                    source: imageOverlay.animated && animation.status !== Image.Error
+                                            ? animation : stillImage
+                                }
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: animationNotice.height + 2 * Theme.paddingSmall
+                                    color: "#b0000000"
+                                    visible: (imageOverlay.animated && animation.status === Image.Error)
+                                             || (imageOverlay.inverted && inversion.status === ShaderEffect.Error)
+                                    Label {
+                                        id: animationNotice
+                                        anchors.centerIn: parent
+                                        width: parent.width - 2 * Theme.paddingSmall
+                                        text: imageOverlay.animated && animation.status === Image.Error
+                                              ? qsTr("Animation unavailable") : qsTr("Image inversion unavailable")
+                                        color: "white"
+                                        truncationMode: TruncationMode.Fade
+                                    }
+                                }
+                            }
                         }
                     }
                 }

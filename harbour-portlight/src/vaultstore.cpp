@@ -1,14 +1,15 @@
 #include "vaultstore.h"
 
 #include "vaultfileutils.h"
+#include "vaultindex.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QMimeDatabase>
 #include <QSaveFile>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantList>
 
@@ -29,29 +30,23 @@ bool isValidFolderDestination(const QString &source, const QString &destination)
             && !QFileInfo::exists(destination);
 }
 
-bool isImageFile(const QFileInfo &file)
-{
-    static const QStringList imageExtensions = {
-        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
-        QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp"),
-        QStringLiteral("svg"), QStringLiteral("heic"), QStringLiteral("tif"),
-        QStringLiteral("tiff")
-    };
-    return imageExtensions.contains(file.suffix().toLower());
-}
-
-QString resolveSafeNotePath(const QString &vaultPath, const QString &relativePath)
+QString resolveSafeFilePath(const QString &vaultPath, const QString &relativePath)
 {
     const QString cleanedPath = QDir::cleanPath(relativePath);
     if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath)
             || cleanedPath == QStringLiteral("..")
-            || cleanedPath.startsWith(QStringLiteral("../"))
-            || QFileInfo(cleanedPath).suffix().isEmpty()) {
+            || cleanedPath.startsWith(QStringLiteral("../"))) {
         return QString();
     }
     const QString root = QFileInfo(vaultPath).canonicalFilePath();
     const QString path = QFileInfo(QDir(vaultPath).filePath(cleanedPath)).canonicalFilePath();
     return isWithinVault(root, path) && path != root ? path : QString();
+}
+
+QString resolveSafeNotePath(const QString &vaultPath, const QString &relativePath)
+{
+    return QFileInfo(QDir::cleanPath(relativePath)).suffix().isEmpty()
+            ? QString() : resolveSafeFilePath(vaultPath, relativePath);
 }
 
 QString safeDestinationPath(const QString &vaultPath, const QString &relativePath)
@@ -82,6 +77,31 @@ QString resolveSafeFolderPath(const QString &vaultPath, const QString &relativeP
     const QString path = QFileInfo(QDir(vaultPath).filePath(cleaned)).canonicalFilePath();
     return isWithinVault(root, path) && path != root
             && QFileInfo(path).isDir() && !QFileInfo(path).isSymLink() ? path : QString();
+}
+
+QString ensureAttachmentFolder(const QString &root, const QString &relativeFolder)
+{
+    if (QDir::isAbsolutePath(relativeFolder))
+        return QString();
+    const QStringList parts = relativeFolder.split(QLatin1Char('/'), QString::SkipEmptyParts);
+    for (const QString &part : parts) {
+        if (part == QLatin1String("..") || part.compare(QLatin1String(".obsidian"), Qt::CaseInsensitive) == 0)
+            return QString();
+    }
+
+    // Validate each parent before creating the next directory. Never follow symlinks.
+    QString folder = root;
+    for (const QString &part : parts) {
+        if (part == QLatin1String(".")) continue;
+        const QFileInfo entry(QDir(folder).filePath(part));
+        if (entry.isSymLink() || (!entry.exists() && !QDir(folder).mkdir(part)))
+            return QString();
+        const QFileInfo created(entry.filePath());
+        folder = created.canonicalFilePath();
+        if (!created.isDir() || created.isSymLink() || !isWithinVault(root, folder))
+            return QString();
+    }
+    return folder;
 }
 
 bool copyDirectory(const QString &source, const QString &destination)
@@ -119,6 +139,13 @@ void VaultStore::setVaultPath(const QString &vaultPath)
     m_vaultPath = vaultPath;
 }
 
+QString VaultStore::safeFilePath(const QString &relativePath) const
+{
+    const QString path = resolveSafeFilePath(m_vaultPath, relativePath);
+    const QFileInfo file(path);
+    return !path.isEmpty() && file.isFile() && file.isReadable() ? path : QString();
+}
+
 QString VaultStore::safeNotePath(const QString &relativePath) const
 {
     return resolveSafeNotePath(m_vaultPath, relativePath);
@@ -143,7 +170,7 @@ QString VaultStore::safeFolderPath(const QString &relativePath) const
     return resolveSafeFolderPath(m_vaultPath, relativePath);
 }
 
-QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
+QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder, const VaultIndex *index) const
 {
     const QString cleanedFolder = QDir::cleanPath(relativeFolder);
     if (QDir::isAbsolutePath(relativeFolder) || cleanedFolder == QStringLiteral("..")
@@ -164,21 +191,32 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
     }
 
     QVariantList entries;
-    const QFileInfoList folders = folder.entryInfoList(
-            QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+    QFileInfoList folders;
+    QFileInfoList files;
+    QHash<QString, bool> indexedHasItems;
+    const bool indexed = index && index->vaultPath() == root
+            && index->folderEntries(relativeFolder, folders, files, indexedHasItems);
+    if (!indexed) {
+        folders = folder.entryInfoList(
+                    QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+        files = folder.entryInfoList(
+                    QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name);
+    }
     for (const QFileInfo &entry : folders) {
         if (entry.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) == 0) {
             continue;
         }
-        const QDir childFolder(entry.filePath());
-        const QFileInfoList childEntries = childFolder.entryInfoList(
-                QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks,
-                QDir::NoSort);
-        bool hasItems = false;
-        for (const QFileInfo &child : childEntries) {
-            if (child.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) != 0) {
-                hasItems = true;
-                break;
+        bool hasItems = indexed && indexedHasItems.value(entry.absoluteFilePath());
+        if (!indexed) {
+            const QDir childFolder(entry.filePath());
+            const QFileInfoList childEntries = childFolder.entryInfoList(
+                        QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks,
+                        QDir::NoSort);
+            for (const QFileInfo &child : childEntries) {
+                if (child.fileName().compare(QStringLiteral(".obsidian"), Qt::CaseInsensitive) != 0) {
+                    hasItems = true;
+                    break;
+                }
             }
         }
         entries.append(QVariantMap{
@@ -189,12 +227,10 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder) const
         });
     }
 
-    const QFileInfoList files = folder.entryInfoList(
-            QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name);
     const QMimeDatabase mimeDatabase;
     for (const QFileInfo &entry : files) {
         const bool textNote = VaultFileUtils::isTextNote(entry, mimeDatabase);
-        const bool image = isImageFile(entry);
+        const bool image = VaultFileUtils::isImageFile(entry);
         entries.append(QVariantMap{
             {QStringLiteral("type"), textNote ? QStringLiteral("note")
                                               : image ? QStringLiteral("image")
@@ -244,32 +280,7 @@ QString VaultStore::imageUrl(const QString &relativePath) const
     const QString path = resolveSafeNotePath(m_vaultPath, relativePath);
     const QFileInfo file(path);
     return !path.isEmpty() && file.isFile() && file.isReadable()
-            ? QUrl::fromLocalFile(path).toString() : QString();
-}
-
-QString VaultStore::resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const
-{
-    const QString exactMatch = imageUrl(relativePath);
-    if (!exactMatch.isEmpty()) return exactMatch;
-    if (!allowFilenameSearch) return QString();
-
-    const QString fileName = QFileInfo(relativePath).fileName();
-    if (fileName.isEmpty()) return QString();
-
-    const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
-    QDirIterator it(root, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    QString match;
-    while (it.hasNext()) {
-        const QString path = it.next();
-        const QString relative = QDir(root).relativeFilePath(path);
-        if (relative.startsWith(QStringLiteral(".obsidian/"))
-                || QFileInfo(path).fileName() != fileName) {
-            continue;
-        }
-        if (!match.isEmpty()) return QString();
-        match = relative;
-    }
-    return match.isEmpty() ? QString() : imageUrl(match);
+            ? QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded) : QString();
 }
 
 QVariantMap VaultStore::importImage(const QString &sourcePath,
@@ -280,7 +291,7 @@ QVariantMap VaultStore::importImage(const QString &sourcePath,
     const QString source = sourceInfo.canonicalFilePath();
     const QFileInfo sourceFile(source);
     if (root.isEmpty() || source.isEmpty() || !sourceFile.isFile()
-            || !sourceFile.isReadable() || !isImageFile(sourceFile)) {
+            || !sourceFile.isReadable() || !VaultFileUtils::isImageFile(sourceFile)) {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error"), QStringLiteral("Selected file is not a readable image")}};
     }
@@ -290,8 +301,7 @@ QVariantMap VaultStore::importImage(const QString &sourcePath,
                 {QStringLiteral("path"), QDir(root).relativeFilePath(source)}};
     }
 
-    const QString folder = relativeFolder.isEmpty()
-            ? root : resolveSafeFolderPath(m_vaultPath, relativeFolder);
+    const QString folder = ensureAttachmentFolder(root, relativeFolder);
     if (folder.isEmpty()) {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error"), QStringLiteral("Image destination folder is invalid")}};

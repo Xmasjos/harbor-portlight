@@ -33,21 +33,26 @@ isEmpty(PORTLIGHT_BUILD_VERSION): PORTLIGHT_BUILD_VERSION = local
 DEFINES += PORTLIGHT_BUILD_VERSION=\\\"$$PORTLIGHT_BUILD_VERSION\\\"
 
 CONFIG += sailfishapp
+QT += network
 
 INCLUDEPATH += ../md4c/src
 
 SOURCES += src/main.cpp \
+    src/gifsource.cpp \
     src/markdownast.cpp \
     src/markdownparser.cpp \
     src/markdownDocument.cpp \
     src/markdownFileWorker.cpp \
     src/vaultbackend.cpp \
+    src/vaultindex.cpp \
     src/vaultsearch.cpp \
     src/vaultstore.cpp \
     src/vaultwatchcontroller.cpp \
     ../md4c/src/md4c.c
 
 HEADERS += src/vaultbackend.h \
+    src/gifsource.h \
+    src/vaultindex.h \
     src/markdownast.h \
     src/markdownparser.h \
     src/markdownDocument.h \
@@ -64,13 +69,18 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/RichTextArea.qml \
     qml/components/SourceEditor.qml \
     qml/components/PreviewEditor.qml \
+    qml/components/ImageSizeEditor.qml \
+    qml/components/ImageInversion.qml \
     qml/components/MarkdownKeyboardToolbar.qml \
     qml/pages/VaultBrowserPage.qml \
     qml/pages/VaultsPage.qml \
     qml/pages/NotePage.qml \
+    qml/pages/AttachUrlDialog.qml \
+    qml/pages/ResizeImageDialog.qml \
     qml/pages/ImagePage.qml \
     qml/pages/AboutPage.qml \
     qml/pages/SettingsPage.qml \
+    qml/pages/VaultSettingsPage.qml \
     qml/pages/QuickCaptureErrorPage.qml \
     rpm/harbour-portlight.changes.in \
     rpm/harbour-portlight.changes.run.in \
