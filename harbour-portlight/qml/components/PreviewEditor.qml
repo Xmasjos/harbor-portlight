@@ -535,6 +535,8 @@ Item {
         clip: true
         model: parser.root.children
         spacing: Theme.paddingMedium
+        // Measure more off-screen regions to reduce changes in the scroll height estimate.
+        cacheBuffer: Math.ceil(height)
 
         MouseArea {
             parent: regionList.contentItem
