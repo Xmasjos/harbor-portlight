@@ -280,8 +280,8 @@ Item {
             label = destination.substring(destination.lastIndexOf("/") + 1)
         var index = images.length
         images.push({
-            url: document.previewImageUrl(destination, wikiEmbed, loadRemoteImages, fileIndex),
             destination: destination,
+            wikiEmbed: wikiEmbed,
             displayDestination: document.imageDestination(destination, wikiEmbed)
                                 + (wikiEmbed && attributes.invert ? "#invert" : ""),
             linkDestination: linkDestination || "",
@@ -292,6 +292,12 @@ Item {
             listDepth: listDepth
         })
         return "<portlight-image-" + index + ">"
+    }
+
+    function resolveImage(entry) {
+        if (!document.relativePath)
+            return ""
+        return document.previewImageUrl(entry.destination, entry.wikiEmbed, loadRemoteImages, fileIndex)
     }
 
     function imageSize(image, entry, availableWidth) {
@@ -547,10 +553,8 @@ Item {
             property int imageRevision: 0
             property var contextImage: null
             readonly property var content: {
-                // Re-resolve relative paths if the note is renamed or saved as a copy.
                 if (!preview.document.relativePath)
                     return { markup: "", images: [] }
-                var indexRevision = preview.fileIndex ? preview.fileIndex.revision : 0
                 var images = []
                 var markup = preview.renderChildren(region.children, "", 0, images)
                 return { markup: markup, images: images }
@@ -617,12 +621,12 @@ Item {
                                     + "' width='" + size.width + "' height='" + size.height + "'/></a>"
                         }
                         var label = entry.label
-                        if (image && image.status === Image.Error) {
+                        if (overlay && (overlay.gifFailed || image.status === Image.Error)) {
                             var unavailable = qsTr("Image unavailable or unsupported")
                             label = label ? unavailable + ": " + label : unavailable
                         }
                         if (!label)
-                            label = image && image.status === Image.Loading
+                            label = overlay && (overlay.gifLoading || image.status === Image.Loading)
                                     ? qsTr("Loading image…") : qsTr("Image unavailable")
                         return "<a href='preview-image:" + index + "' style='text-decoration:none;color:"
                                 + Theme.secondaryColor + "'>" + preview.escapeHtml(label) + "</a>"
@@ -660,8 +664,9 @@ Item {
                             preview.toggleTask(row.region, Number(task[1]))
                         } else if (image && !parser.parsing) {
                             var entry = row.content.images[Number(image[1])]
-                            if (entry && (entry.url || entry.linkDestination))
-                                preview.imageActivated(entry.url, entry.label, entry.linkDestination, entry.invert)
+                            var url = entry ? preview.resolveImage(entry) : ""
+                            if (entry && (url || entry.linkDestination))
+                                preview.imageActivated(url, entry.label, entry.linkDestination, entry.invert)
                             else
                                 editRegion(mouse.x, mouse.y)
                         } else {
@@ -702,8 +707,15 @@ Item {
                     id: imageOverlay
                     property alias stillImage: stillImage
                     property var entry: modelData
+                    readonly property string imageUrl: {
+                        // Keep the displayed image during a rescan. A fresh lookup still checks readiness.
+                        var scanRevision = preview.fileIndex ? preview.fileIndex.scanRevision : 0
+                        return preview.resolveImage(entry)
+                    }
                     property bool animated: preview.animatedImage(entry)
                     property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
+                    readonly property bool gifLoading: gif.status === GifSource.Loading
+                    readonly property bool gifFailed: gif.status === GifSource.Error
                     property rect imageRect: {
                         var text = rendered.text
                         var layoutWidth = rendered.width
@@ -716,10 +728,18 @@ Item {
                     width: imageRect.width
                     height: imageRect.height
                     visible: !row.editing && width > 0 && height > 0
+                    GifSource {
+                        id: gif
+                        source: imageOverlay.animated ? imageOverlay.imageUrl : ""
+                        onChanged: {
+                            if (status === GifSource.Error)
+                                preview.document.reportImageStatus(imageOverlay.entry.destination, false)
+                        }
+                    }
                     Image {
                         id: stillImage
                         anchors.fill: parent
-                        source: imageOverlay.entry.url
+                        source: imageOverlay.animated ? gif.fileUrl : imageOverlay.imageUrl
                         sourceSize.width: preview.imageDecodeLimit
                         sourceSize.height: preview.imageDecodeLimit
                         fillMode: Image.Stretch
@@ -744,11 +764,10 @@ Item {
                                     anchors.fill: parent
                                     visible: imageOverlay.animated && status !== Image.Error
                                              && (!imageOverlay.inverted || inversion.status === ShaderEffect.Error)
-                                    source: imageOverlay.animated ? imageOverlay.entry.url : ""
+                                    source: gif.fileUrl
                                     fillMode: Image.Stretch
                                     playing: preview.pageActive && !row.editing
-                                    // Network streams need cached frames to loop.
-                                    cache: /^https?:/i.test(imageOverlay.entry.url)
+                                    cache: false
                                 }
                                 ImageInversion {
                                     id: inversion

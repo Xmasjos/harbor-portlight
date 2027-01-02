@@ -210,8 +210,13 @@ void VaultIndex::startScan()
         m_scanning = false;
         m_scanningPath.clear();
         updateReady();
-        if (!m_pending.isEmpty())
+        if (!m_pending.isEmpty()) {
             startScan();
+        } else {
+            // Revalidate displayed images once the queued directory scans are done.
+            ++m_scanRevision;
+            emit scanFinished();
+        }
     });
     const QString vaultPath = m_vaultPath;
     watcher->setFuture(QtConcurrent::run([vaultPath, path]() {
@@ -329,11 +334,5 @@ void VaultIndex::updateReady()
     m_ready = ready;
     if (ready)
         m_lookupRetried = false;
-    notifyChanged();
-}
-
-void VaultIndex::notifyChanged()
-{
-    ++m_revision;
     emit changed();
 }

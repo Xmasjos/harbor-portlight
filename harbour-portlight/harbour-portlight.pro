@@ -33,10 +33,12 @@ isEmpty(PORTLIGHT_BUILD_VERSION): PORTLIGHT_BUILD_VERSION = local
 DEFINES += PORTLIGHT_BUILD_VERSION=\\\"$$PORTLIGHT_BUILD_VERSION\\\"
 
 CONFIG += sailfishapp
+QT += network
 
 INCLUDEPATH += ../md4c/src
 
 SOURCES += src/main.cpp \
+    src/gifsource.cpp \
     src/markdownast.cpp \
     src/markdownparser.cpp \
     src/markdownDocument.cpp \
@@ -49,6 +51,7 @@ SOURCES += src/main.cpp \
     ../md4c/src/md4c.c
 
 HEADERS += src/vaultbackend.h \
+    src/gifsource.h \
     src/vaultindex.h \
     src/markdownast.h \
     src/markdownparser.h \

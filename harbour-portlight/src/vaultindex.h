@@ -13,7 +13,7 @@ class VaultIndex : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool ready READ isReady NOTIFY changed)
-    Q_PROPERTY(int revision READ revision NOTIFY changed)
+    Q_PROPERTY(int scanRevision READ scanRevision NOTIFY scanFinished)
 
 public:
     explicit VaultIndex(const QString &vaultPath, QObject *parent = nullptr);
@@ -21,7 +21,7 @@ public:
     QString vaultPath() const { return m_vaultPath; }
     bool isReady() const { return m_ready; }
     bool isIncomplete() const { return !m_unwatched.isEmpty() || !m_unreadable.isEmpty(); }
-    int revision() const { return m_revision; }
+    int scanRevision() const { return m_scanRevision; }
     Q_INVOKABLE QStringList filesNamed(const QString &fileName);
     QString uniqueFile(const QString &relativePath);
     Q_INVOKABLE QStringList files();
@@ -31,6 +31,7 @@ public:
 
 signals:
     void changed();
+    void scanFinished();
 
 private:
     struct Directory {
@@ -53,7 +54,6 @@ private:
     void retryIncomplete();
     bool ensureReady();
     void updateReady();
-    void notifyChanged();
 
     QString m_vaultPath;
     QHash<QString, Directory> m_directories;
@@ -64,7 +64,7 @@ private:
     QSet<QString> m_unreadable;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
-    int m_revision = 0;
+    int m_scanRevision = 0;
     bool m_ready = false;
     bool m_scanning = false;
     QString m_scanningPath;
