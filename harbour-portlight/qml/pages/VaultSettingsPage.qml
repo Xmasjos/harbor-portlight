@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 
 Page {
     id: vaultSettingsPage
@@ -8,6 +9,11 @@ Page {
     readonly property var vaultPaths: appWindow.registeredVaultPaths()
     readonly property var attachmentPreferences: appWindow.attachmentPreferences(vaultRoot)
     readonly property var attachmentLocations: ["root", "note", "subfolder", "vaultFolder"]
+    readonly property string templateFolder: appWindow.templateFolder(vaultRoot)
+    readonly property bool templatesEnabled: appWindow.templatesEnabled(vaultRoot)
+    readonly property bool templateConfigured: templatesEnabled && templateFolder.length > 0
+    readonly property var defaultTemplate: appWindow.defaultTemplatePreference(vaultRoot)
+    property string templateFolderError: ""
 
     function saveVaultName() {
         if (vaultNameField.text === appWindow.vaultName(vaultRoot)) return
@@ -20,6 +26,7 @@ Page {
         vaultNameField.focus = false
         saveVaultName()
         vaultRoot = path
+        templateFolderError = ""
         vaultNameField.text = appWindow.vaultName(vaultRoot)
     }
 
@@ -123,8 +130,86 @@ Page {
                     initialFolder: value
                 })
             }
+
+            SectionHeader { text: qsTr("Templates") }
+            TextSwitch {
+                text: qsTr("Enable templates")
+                automaticCheck: false
+                checked: vaultSettingsPage.templatesEnabled
+                onClicked: {
+                    appWindow.setTemplatesEnabled(vaultSettingsPage.vaultRoot, !checked)
+                    vaultSettingsPage.templateFolderError = ""
+                }
+            }
+            ValueButton {
+                width: parent.width
+                label: qsTr("Template folder")
+                enabled: vaultSettingsPage.templatesEnabled
+                value: {
+                    var folder = vaultSettingsPage.templateFolder
+                    if (folder === ".") return qsTr("Vault root")
+                    return folder || qsTr("None")
+                }
+                onClicked: pageStack.push(templateFolderPicker, { vaultRoot: vaultSettingsPage.vaultRoot })
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: text.length > 0
+                color: Theme.highlightColor
+                wrapMode: Text.Wrap
+                text: vaultSettingsPage.templateFolderError || (vaultSettingsPage.templateConfigured
+                      ? qsTr("Template actions appear when this folder or a subfolder contains a readable Markdown file.")
+                      : "")
+            }
+            TextSwitch {
+                text: qsTr("Use default template")
+                description: qsTr("Apply a template when creating a new note")
+                automaticCheck: false
+                enabled: vaultSettingsPage.templateConfigured
+                checked: vaultSettingsPage.defaultTemplate.enabled
+                onClicked: appWindow.setDefaultTemplatePreference(
+                               vaultSettingsPage.vaultRoot, "enabled", !checked)
+            }
+            ValueButton {
+                width: parent.width
+                label: qsTr("Default template")
+                value: vaultSettingsPage.defaultTemplate.path || qsTr("Select template")
+                enabled: vaultSettingsPage.templateConfigured && vaultSettingsPage.defaultTemplate.enabled
+                onClicked: {
+                    var root = vaultSettingsPage.vaultRoot
+                    appWindow.chooseTemplate(root, qsTr("Default template for new notes"), function(path) {
+                        appWindow.setDefaultTemplatePreference(root, "path", path)
+                    })
+                }
+            }
         }
         VerticalScrollDecorator {}
+    }
+
+    Component {
+        id: templateFolderPicker
+        FolderPickerDialog {
+            property string vaultRoot
+            title: qsTr("Choose template folder")
+            path: vaultRoot
+            onAccepted: {
+                var root = vaultRoot.replace(/\/+$/, "")
+                var selected = selectedPath.replace(/\/+$/, "")
+                var relative = ""
+                if (selected === root)
+                    relative = "."
+                else if (selected.indexOf(root + "/") === 0)
+                    relative = selected.substring(root.length + 1)
+
+                if (!relative || !vault.isTemplateFolder(vaultRoot, relative)) {
+                    vaultSettingsPage.templateFolderError = qsTr("Choose an accessible folder inside this vault")
+                    return
+                }
+                appWindow.setTemplateFolder(vaultRoot, relative)
+                vaultSettingsPage.templateFolderError = ""
+            }
+        }
     }
 
     Component {

@@ -12,6 +12,7 @@ TextArea {
 
     placeholderText: qsTr("Write your Markdown here")
     inputMethodHints: Qt.ImhNoAutoUppercase
+    Component.onCompleted: editor.persistentSelection = true
 
     function startEditing(start, length, cursorAt) {
         initialized = false
@@ -37,8 +38,27 @@ TextArea {
         syncText()
     }
 
-    function sourcePosition() {
+    function sourceSelection() {
+        return {
+            start: document.sourcePosition(sourceStart, sourceLength, selectionStart),
+            end: document.sourcePosition(sourceStart, sourceLength, selectionEnd)
+        }
+    }
+
+    function sourceCursorPosition() {
         return document.sourcePosition(sourceStart, sourceLength, cursorPosition)
+    }
+
+    function viewportSourcePosition(viewport) {
+        var top = editor.mapFromItem(viewport, 0, 0).y
+        var position = editor.positionAt(0, Math.max(0, top))
+        return document.sourcePosition(sourceStart, sourceLength, position)
+    }
+
+    function viewportOffset(flickable, sourcePosition) {
+        var position = document.editorPosition(sourcePosition)
+        var rect = editor.positionToRectangle(position)
+        return editor.mapToItem(flickable.contentItem, 0, rect.y).y
     }
 
     function replaceRange(start, end, replacement, selectionStart, selectionEnd) {

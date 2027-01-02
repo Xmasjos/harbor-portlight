@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import harbour.portlight 1.0
 import "../components"
+import "../components/NoteTemplates.js" as NoteTemplates
 
 Page {
     id: notePage
@@ -13,19 +14,48 @@ Page {
     property var fileIndex: null
     property bool usePreview: true
     property bool focusSourceOnOpen: false
+    property string creationNotice: ""
     property string notice: ""
     property bool reloadRequested: false
     property bool autoSavePending: false
     property bool renamePending: false
-    property int editorPosition: 0
+    property int pendingViewportPosition: -1
 
     allowedOrientations: Orientation.All
     backNavigation: !noteDocument.modified && !noteDocument.saving && !renamePending
                     && !(surface.item && surface.item.composing)
 
+    TemplateAvailability {
+        id: templateAvailability
+        vaultRoot: notePage.noteVault
+        active: notePage.status === PageStatus.Active && Qt.application.active
+    }
+
     function flush() {
         if (surface.item)
             surface.item.flush()
+    }
+
+    function chooseTemplate() {
+        flush()
+        var editor = surface.item
+        if (!editor || editor.composing || noteDocument.conflict) return
+        var range = editor.sourceSelection()
+        var contents = noteDocument.editorContents
+        var path = noteDocument.relativePath
+        appWindow.chooseTemplate(noteVault, qsTr("Insert template"),
+            function(templatePath, content) {
+                if (surface.item !== editor || noteDocument.conflict
+                        || noteDocument.editorContents !== contents || noteDocument.relativePath !== path)
+                    return { error: qsTr("The note changed. Reopen the picker to insert the template.") }
+
+                var title = NoteTemplates.titleFromFilename(path)
+                var text = NoteTemplates.expand(content, title, new Date())
+                        .replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
+                // An empty template leaves the current selection intact.
+                if (text && !editor.replaceSourceSelection(range, text))
+                    return { error: qsTr("Unable to insert template") }
+            })
     }
 
     function beginAttachmentInsertion(kind, start, end) {
@@ -95,8 +125,7 @@ Page {
 
     function switchEditor() {
         flush()
-        if (surface.item)
-            editorPosition = surface.item.sourcePosition()
+        pendingViewportPosition = surface.item ? surface.item.viewportSourcePosition() : -1
         usePreview = !usePreview
     }
 
@@ -196,8 +225,8 @@ Page {
         onLoadingFinished: {
             if (success) {
                 fileNameField.text = noteDocument.fileName
-                notePage.notice = ""
-                notePage.editorPosition = 0
+                notePage.notice = notePage.creationNotice
+                notePage.creationNotice = ""
             }
         }
         onErrorOccurred: notePage.notice = message
@@ -231,8 +260,15 @@ Page {
             }
             MenuItem {
                 text: qsTr("Save")
+                visible: noteDocument.ready && !noteDocument.conflict
                 enabled: noteDocument.modified && !noteDocument.busy && !noteDocument.conflict
                 onClicked: notePage.save()
+            }
+            MenuItem {
+                text: qsTr("Insert template")
+                visible: noteDocument.ready && !noteDocument.conflict && templateAvailability.available
+                enabled: !noteDocument.loading && !!surface.item
+                onClicked: notePage.chooseTemplate()
             }
             MenuItem {
                 text: qsTr("Save draft as a copy")
@@ -297,7 +333,8 @@ Page {
             active: noteDocument.ready && !noteDocument.loading
             sourceComponent: notePage.usePreview ? previewComponent : wholeNoteComponent
             onLoaded: {
-                item.start()
+                item.start(notePage.pendingViewportPosition)
+                notePage.pendingViewportPosition = -1
                 if (notePage.usePreview)
                     notePage.noteHeading = ""
             }
@@ -310,7 +347,6 @@ Page {
         PreviewEditor {
             document: noteDocument
             fileIndex: notePage.fileIndex
-            initialSourcePosition: notePage.editorPosition
             initialHeading: notePage.noteHeading
             showToolbar: appWindow.showEditingToolbar
             loadRemoteImages: appWindow.loadRemoteImages
@@ -391,14 +427,18 @@ Page {
         id: wholeNoteComponent
 
         SilicaFlickable {
+            id: sourceView
             readonly property bool composing: sourceInput.inputMethodComposing
 
             contentHeight: Math.max(height, sourceInput.height)
             clip: true
 
-            function start() {
-                sourceInput.startEditing(0, noteDocument.editorContents.length,
-                                         noteDocument.editorPosition(notePage.editorPosition))
+            function start(viewportPosition) {
+                sourceInput.startEditing(0, noteDocument.editorContents.length, 0)
+                if (viewportPosition >= 0) {
+                    var top = sourceInput.viewportOffset(sourceView, viewportPosition)
+                    contentY = Math.max(0, Math.min(top, contentHeight - height))
+                }
                 if (notePage.focusSourceOnOpen) {
                     notePage.focusSourceOnOpen = false
                     sourceInput.forceActiveFocus()
@@ -409,8 +449,19 @@ Page {
                 sourceInput.flush()
             }
 
-            function sourcePosition() {
-                return sourceInput.sourcePosition()
+            function viewportSourcePosition() {
+                return sourceInput.viewportSourcePosition(sourceView)
+            }
+
+            function sourceSelection() {
+                return sourceInput.sourceSelection()
+            }
+
+            function replaceSourceSelection(range, text) {
+                var start = noteDocument.editorPosition(range.start)
+                var end = noteDocument.editorPosition(range.end)
+                var cursor = start + text.length
+                return sourceInput.replaceRange(start, end, text, cursor, cursor)
             }
 
             SourceEditor {

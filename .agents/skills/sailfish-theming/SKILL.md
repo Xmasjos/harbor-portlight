@@ -11,6 +11,7 @@ Apply these checks when changing app UI or reviewing QML:
 - **Colors:** interactive content uses `Theme.primaryColor`, descriptive labels use `Theme.highlightColor`; custom labels and icons switch to `highlightColor` while pressed.
 - **Layout:** use `Theme` colors, dimensions, margins, and font sizes. Align custom text/control content with `Theme.horizontalPageMargin`; typical top/bottom spacing is `Theme.paddingLarge`.
 - **Touch:** make touch areas at least `Theme.itemSizeSmall`; prefer `Theme.itemSizeMedium` or larger. Put spacing inside touch areas where practical.
+- **Controls:** use standalone buttons only as a last resort. Prefer `TextSwitch` for toggles, `ValueButton` for pickers, `ComboBox` for choices, and menus or gestures where appropriate. Disable dependent controls without clearing their values.
 - **Pulley menus:** keep `PullDownMenu`/`PushUpMenu` to four actions or fewer. Hide a menu that has no available actions.
 - **Scrolling:** add the matching scroll decorator to views whose content can extend off-screen.
 - **Gestures:** use dialog accept/reject gestures, page-stack back navigation, and pulley menus instead of duplicate accept/cancel, back/exit, or toolbar controls.

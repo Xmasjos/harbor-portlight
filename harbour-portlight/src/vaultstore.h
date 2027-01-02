@@ -19,6 +19,9 @@ public:
 
     QVariantMap listVaultEntries(const QString &relativeFolder, const VaultIndex *index = nullptr) const;
     QVariantMap readNote(const QString &relativePath) const;
+    QString templateFolderPath(const QString &relativeFolder) const;
+    QVariantMap listTemplates(const QString &relativeFolder, bool stopAfterFirst) const;
+    QVariantMap readTemplate(const QString &relativeFolder, const QString &relativePath) const;
     QString imageUrl(const QString &relativePath) const;
     QVariantMap importImage(const QString &sourcePath, const QString &relativeFolder) const;
     QVariantMap writeNote(const QString &relativePath, const QString &content,

@@ -4,19 +4,62 @@
 #include "vaultindex.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QMimeDatabase>
 #include <QSaveFile>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantList>
+
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 // Q_LOGGING_CATEGORY(lcVault, "portlight.vault")
 Q_LOGGING_CATEGORY(lcStorage, "portlight.storage")
 
 namespace {
+int publishNewNote(const QString &temporaryPath, const QString &path, bool empty)
+{
+    const QByteArray source = QFile::encodeName(temporaryPath);
+    const QByteArray destination = QFile::encodeName(path);
+#ifdef SYS_renameat2
+    // Older Sailfish toolchains can lack the libc wrapper and flag declaration.
+    constexpr unsigned int noReplace = 1; // RENAME_NOREPLACE
+    if (::syscall(SYS_renameat2, AT_FDCWD, source.constData(),
+                  AT_FDCWD, destination.constData(), noReplace) == 0) {
+        return 0;
+    }
+    const int renameError = errno;
+    if (renameError != ENOSYS && renameError != EINVAL && renameError != EOPNOTSUPP)
+        return renameError;
+#endif
+    if (::link(source.constData(), destination.constData()) == 0)
+        return 0;
+    const int linkError = errno;
+    if (linkError != EPERM && linkError != EOPNOTSUPP && linkError != ENOSYS)
+        return linkError;
+
+    // On older FAT mounts, only an empty note is already complete at open().
+    if (!empty)
+        return EOPNOTSUPP;
+    const int fd = ::open(destination.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd < 0)
+        return errno;
+    return ::close(fd) == 0 ? 0 : errno;
+}
+
+QVariantMap templateError(const QString &message)
+{
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
+}
+
 bool isWithinVault(const QString &root, const QString &path)
 {
     return !root.isEmpty() && (path == root || path.startsWith(root + QDir::separator()));
@@ -245,6 +288,72 @@ QVariantMap VaultStore::listVaultEntries(const QString &relativeFolder, const Va
     return {{QStringLiteral("ok"), true}, {QStringLiteral("entries"), entries}};
 }
 
+QString VaultStore::templateFolderPath(const QString &relativeFolder) const
+{
+    if (m_vaultPath.isEmpty() || relativeFolder.isEmpty()
+            || relativeFolder != QDir::cleanPath(relativeFolder)
+            || QDir::isAbsolutePath(relativeFolder))
+        return QString();
+
+    const QString root = QFileInfo(m_vaultPath).canonicalFilePath();
+    const QString resolved = folderPath(relativeFolder);
+    if (resolved.isEmpty() || !QDir(resolved).isReadable())
+        return QString();
+    if (relativeFolder == QLatin1String("."))
+        return resolved == root ? resolved : QString();
+
+    const QStringList parts = relativeFolder.split(QLatin1Char('/'));
+    for (const QString &part : parts) {
+        if (part.startsWith(QLatin1Char('.')))
+            return QString();
+    }
+    return resolved == QDir(root).filePath(relativeFolder) ? resolved : QString();
+}
+
+QVariantMap VaultStore::listTemplates(const QString &relativeFolder, bool stopAfterFirst) const
+{
+    const QString folder = templateFolderPath(relativeFolder);
+    if (folder.isEmpty())
+        return templateError(QStringLiteral("Template folder is unavailable"));
+
+    QStringList paths;
+    const QDir root(folder);
+    QDirIterator entries(folder, QDir::Files | QDir::Readable | QDir::NoSymLinks,
+                         QDirIterator::Subdirectories);
+    while (entries.hasNext()) {
+        entries.next();
+        if (!VaultFileUtils::isMarkdownFile(entries.fileInfo()))
+            continue;
+        paths.append(root.relativeFilePath(entries.filePath()));
+        if (stopAfterFirst)
+            break;
+    }
+    paths.sort(Qt::CaseInsensitive);
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("paths"), paths}};
+}
+
+QVariantMap VaultStore::readTemplate(const QString &relativeFolder, const QString &relativePath) const
+{
+    const QString folder = templateFolderPath(relativeFolder);
+    if (folder.isEmpty())
+        return templateError(QStringLiteral("Template folder is unavailable"));
+    if (relativePath.isEmpty() || relativePath != QDir::cleanPath(relativePath)
+            || QDir::isAbsolutePath(relativePath))
+        return templateError(QStringLiteral("Invalid template path"));
+    const QStringList parts = relativePath.split(QLatin1Char('/'));
+    for (const QString &part : parts) {
+        if (part.startsWith(QLatin1Char('.')))
+            return templateError(QStringLiteral("Invalid template path"));
+    }
+
+    const QString path = QDir(relativeFolder).filePath(relativePath);
+    const QString resolved = safeFilePath(path);
+    if (resolved.isEmpty() || resolved != QDir(folder).filePath(relativePath)
+            || !VaultFileUtils::isMarkdownFile(QFileInfo(resolved)))
+        return templateError(QStringLiteral("Template is unavailable"));
+    return readNote(path);
+}
+
 QVariantMap VaultStore::readNote(const QString &relativePath) const
 {
     const QString path = resolveSafeNotePath(m_vaultPath, relativePath);
@@ -376,15 +485,35 @@ QVariantMap VaultStore::createNote(const QString &relativePath, const QString &c
     if (path.isEmpty() || QFileInfo(path).suffix().isEmpty()) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("Invalid note path")}};
     }
-    if (QFileInfo::exists(path)) {
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
     }
-    QSaveFile file(path);
+    QTemporaryDir staging(target.dir().filePath(QStringLiteral(".portlight-note-XXXXXX")));
+    if (!staging.isValid()) {
+        qCWarning(lcStorage) << "Unable to stage note:" << staging.errorString();
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), staging.errorString()}};
+    }
+
+    QFile file(QDir(staging.path()).filePath(QStringLiteral("note")));
     const QByteArray bytes = content.toUtf8();
-    if (!file.open(QIODevice::WriteOnly)
-            || file.write(bytes) != bytes.size() || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.flush()) {
         qCWarning(lcStorage) << "Unable to create note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
+    }
+    int error = ::fsync(file.handle()) == 0 ? 0 : errno;
+    file.close();
+    if (error == 0)
+        error = publishNewNote(file.fileName(), path, bytes.isEmpty());
+    if (error == EEXIST) {
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
+    }
+    if (error != 0) {
+        const QString message = error == EOPNOTSUPP && !bytes.isEmpty()
+                ? QStringLiteral("This filesystem cannot safely create a nonempty note.")
+                : QString::fromLocal8Bit(std::strerror(error));
+        qCWarning(lcStorage) << "Unable to create note:" << message;
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
     }
     qCDebug(lcStorage) << "Note created";
     return {{QStringLiteral("ok"), true}};

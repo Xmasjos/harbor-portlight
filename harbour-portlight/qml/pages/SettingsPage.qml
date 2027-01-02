@@ -9,6 +9,9 @@ Page {
     readonly property var saveDelays: [0, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 30000]
     readonly property var vaultPaths: appWindow.registeredVaultPaths()
     readonly property string settingsVaultPath: defaultVaultPath()
+    readonly property string quickTemplateVault: selectedVaultPath()
+    readonly property string quickTemplateFolder: appWindow.activeTemplateFolder(quickTemplateVault)
+    readonly property var quickTemplatePreference: appWindow.quickNoteTemplate(quickTemplateVault)
 
     function defaultVaultPath() {
         if (vaultPaths.indexOf(appWindow.vaultPath) >= 0) return appWindow.vaultPath
@@ -19,6 +22,15 @@ Page {
         var configured = appWindow.quickNoteVaultPath
         if (configured.length && vaultPaths.indexOf(configured) >= 0) return configured
         return settingsVaultPath
+    }
+
+    function chooseQuickTemplate() {
+        var root = quickTemplateVault
+        appWindow.chooseTemplate(root, qsTr("Select quick note template"), function(path) {
+            if (settingsPage.quickTemplateVault !== root)
+                return { error: qsTr("The quick note vault changed. Reopen the picker.") }
+            appWindow.setQuickNoteTemplate(root, "selected", path)
+        })
     }
 
     Component.onCompleted: {
@@ -48,6 +60,13 @@ Page {
             width: settingsPage.width
             PageHeader { title: "Settings" }
 
+            SectionHeader { text: qsTr("Vault browser") }
+            TextSwitch {
+                text: qsTr("Show unsupported files")
+                automaticCheck: false
+                checked: appWindow.showUnsupportedFiles
+                onClicked: appWindow.showUnsupportedFiles = !appWindow.showUnsupportedFiles
+            }
             ValueButton {
                 width: parent.width
                 visible: settingsPage.settingsVaultPath.length > 0
@@ -78,6 +97,41 @@ Page {
                 label: "Folder"
                 value: appWindow.quickNoteFolder.length ? appWindow.quickNoteFolder : "Vault root"
                 onClicked: pageStack.push(quickNoteFolderPicker)
+            }
+            ComboBox {
+                id: quickTemplateMode
+                width: parent.width
+                visible: settingsPage.quickTemplateFolder.length > 0
+                label: qsTr("Template")
+                automaticSelection: false
+                readonly property var modes: ["none", "default", "selected"]
+                currentIndex: modes.indexOf(settingsPage.quickTemplatePreference.mode)
+                Connections {
+                    target: settingsPage
+                    onQuickTemplatePreferenceChanged: quickTemplateMode.currentIndex =
+                        quickTemplateMode.modes.indexOf(settingsPage.quickTemplatePreference.mode)
+                }
+                menu: ContextMenu {
+                    MenuItem {
+                        text: qsTr("No template")
+                        onClicked: appWindow.setQuickNoteTemplate(settingsPage.quickTemplateVault, "none")
+                    }
+                    MenuItem {
+                        text: qsTr("Use default template")
+                        onClicked: appWindow.setQuickNoteTemplate(settingsPage.quickTemplateVault, "default")
+                    }
+                    MenuItem {
+                        text: qsTr("Select template")
+                        onClicked: settingsPage.chooseQuickTemplate()
+                    }
+                }
+            }
+            ValueButton {
+                width: parent.width
+                visible: quickTemplateMode.visible && settingsPage.quickTemplatePreference.mode === "selected"
+                label: qsTr("Selected template")
+                value: settingsPage.quickTemplatePreference.path || ""
+                onClicked: settingsPage.chooseQuickTemplate()
             }
 
             SectionHeader { text: "Notes" }

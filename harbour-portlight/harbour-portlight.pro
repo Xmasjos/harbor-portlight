@@ -68,6 +68,8 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/VaultEntryDelegate.qml \
     qml/components/RichTextArea.qml \
     qml/components/SourceEditor.qml \
+    qml/components/NoteTemplates.js \
+    qml/components/TemplateAvailability.qml \
     qml/components/PreviewEditor.qml \
     qml/components/ImageSizeEditor.qml \
     qml/components/ImageInversion.qml \
@@ -81,6 +83,7 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/pages/AboutPage.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/VaultSettingsPage.qml \
+    qml/pages/TemplatePickerPage.qml \
     qml/pages/QuickCaptureErrorPage.qml \
     rpm/harbour-portlight.changes.in \
     rpm/harbour-portlight.changes.run.in \

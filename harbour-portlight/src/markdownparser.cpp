@@ -925,6 +925,40 @@ int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *qui
     return *(next - 1) + 1;
 }
 
+int MarkdownParser::previewPositionForSource(int start, int length, QObject *quickDocument, int position,
+                                             bool preformatted) const
+{
+    const auto quick = qobject_cast<QQuickTextDocument *>(quickDocument);
+    if (!quick)
+        return 0;
+
+    const auto &offsets = preformatted ? m_codeOffsets : m_previewOffsets;
+    const auto first = std::lower_bound(offsets.cbegin(), offsets.cend(), start);
+    const auto end = std::lower_bound(first, offsets.cend(), start + length);
+    if (first == end || position <= start)
+        return 0;
+
+    int remaining = std::lower_bound(first, end, position) - first;
+    const QTextDocument *document = quick->textDocument();
+    const int lastPosition = document->characterCount() - 1;
+    if (preformatted)
+        return qMin(remaining, lastPosition);
+
+    for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            if (fragment.charFormat().anchorHref().startsWith(QLatin1String("preview-image:")))
+                continue;
+            const QString text = fragment.text();
+            for (int i = 0; i < text.size(); ++i) {
+                if (countsForPreview(text.at(i)) && remaining-- == 0)
+                    return fragment.position() + i;
+            }
+        }
+    }
+    return lastPosition;
+}
+
 QVariantMap MarkdownParser::previewOverlayRects(QObject *quickDocument) const
 {
     QVariantMap rects;
