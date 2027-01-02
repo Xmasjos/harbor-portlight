@@ -4,6 +4,7 @@ import Sailfish.Silica 1.0
 Page {
     id: errorPage
     allowedOrientations: Orientation.All
+    property string heading: qsTr("Quick note unavailable")
     property string statusText: ""
 
     SilicaFlickable {
@@ -12,7 +13,7 @@ Page {
         Column {
             id: column
             width: errorPage.width
-            PageHeader { title: "Quick note unavailable" }
+            PageHeader { title: errorPage.heading }
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin

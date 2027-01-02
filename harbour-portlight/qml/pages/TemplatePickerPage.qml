@@ -10,13 +10,14 @@ Page {
     property string templateFolder
     property string pickerTitle
     property var applyTemplate
+    property bool allowNone: false
     property var paths: []
     property string errorText: ""
     property string query: ""
     property int listingId: 0
     property bool loading: true
 
-    Component.onCompleted: listingId = vault.listTemplatesAsync(vaultRoot, templateFolder)
+    Component.onCompleted: listingId = vault.listTemplatesAsync(vaultRoot, templateFolder, false)
 
     Connections {
         target: vault
@@ -31,10 +32,16 @@ Page {
     }
 
     function choose(path) {
-        var template = vault.readTemplate(vaultRoot, templateFolder, path)
-        errorText = template.ok ? applyTemplate(path, template.content) : template.error
+        if (picker.status !== PageStatus.Active || pageStack.busy) return
+        var template = path ? vault.readTemplate(vaultRoot, templateFolder, path)
+                            : { ok: true, content: "" }
+        var outcome = template.ok ? applyTemplate(path, template.content) || {}
+                                  : { error: template.error }
+        errorText = outcome.error || ""
         if (errorText)
             templateList.positionViewAtBeginning()
+        else if (outcome.notePath)
+            appWindow.openVaultNote(vaultRoot, outcome.notePath, true, "", true)
         else
             pageStack.pop()
     }
@@ -56,6 +63,12 @@ Page {
                     picker.query = text
                     if (picker.paths.length) picker.errorText = ""
                 }
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: picker.allowNone
+                text: qsTr("No template")
+                onClicked: picker.choose("")
             }
             Label {
                 x: Theme.horizontalPageMargin

@@ -148,6 +148,18 @@ Page {
                     vaultSettingsPage.templateFolderError = ""
                 }
             }
+            ValueButton {
+                width: parent.width
+                label: qsTr("Default template for new notes")
+                value: appWindow.defaultNoteTemplate(vaultSettingsPage.vaultRoot) || qsTr("None")
+                enabled: vaultSettingsPage.templateFolder.length > 0
+                onClicked: {
+                    var root = vaultSettingsPage.vaultRoot
+                    appWindow.chooseTemplate(root, qsTr("Default template for new notes"), function(path) {
+                        appWindow.setDefaultNoteTemplate(root, path)
+                    }, true)
+                }
+            }
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x

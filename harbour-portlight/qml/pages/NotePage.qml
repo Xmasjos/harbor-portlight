@@ -24,6 +24,12 @@ Page {
     backNavigation: !noteDocument.modified && !noteDocument.saving && !renamePending
                     && !(surface.item && surface.item.composing)
 
+    TemplateAvailability {
+        id: templateAvailability
+        vaultRoot: notePage.noteVault
+        active: notePage.status === PageStatus.Active && Qt.application.active
+    }
+
     function flush() {
         if (surface.item)
             surface.item.flush()
@@ -40,15 +46,14 @@ Page {
             function(templatePath, content) {
                 if (surface.item !== editor || noteDocument.conflict
                         || noteDocument.editorContents !== contents || noteDocument.relativePath !== path)
-                    return qsTr("The note changed. Reopen the picker to insert the template.")
+                    return { error: qsTr("The note changed. Reopen the picker to insert the template.") }
 
                 var title = NoteTemplates.titleFromFilename(path)
                 var text = NoteTemplates.expand(content, title, new Date())
                         .replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
                 // An empty template leaves the current selection intact.
                 if (text && !editor.replaceSourceSelection(range, text))
-                    return qsTr("Unable to insert template")
-                return ""
+                    return { error: qsTr("Unable to insert template") }
             })
     }
 
@@ -261,8 +266,7 @@ Page {
             }
             MenuItem {
                 text: qsTr("Insert template")
-                visible: noteDocument.ready && !noteDocument.conflict
-                         && appWindow.templateFolder(notePage.noteVault).length > 0
+                visible: noteDocument.ready && !noteDocument.conflict && templateAvailability.available
                 enabled: !noteDocument.loading && !!surface.item
                 onClicked: notePage.chooseTemplate()
             }

@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import "pages"
 import "cover"
+import "components/NoteTemplates.js" as NoteTemplates
 
 ApplicationWindow {
     id: appWindow
@@ -103,13 +104,82 @@ ApplicationWindow {
         persistedSettings.templateFolders = JSON.stringify(folders)
     }
 
-    function chooseTemplate(vaultRoot, title, applyTemplate) {
+    function defaultNoteTemplate(vaultRoot) {
+        var saved = settingsMap(persistedSettings.defaultNoteTemplates)[vaultRoot]
+        if (saved && saved.folder === templateFolder(vaultRoot) && typeof saved.path === "string")
+            return saved.path
+        return ""
+    }
+
+    function setDefaultNoteTemplate(vaultRoot, path) {
+        var defaults = settingsMap(persistedSettings.defaultNoteTemplates)
+        if (path)
+            defaults[vaultRoot] = { folder: templateFolder(vaultRoot), path: path }
+        else
+            delete defaults[vaultRoot]
+        persistedSettings.defaultNoteTemplates = JSON.stringify(defaults)
+    }
+
+    function quickNoteTemplate(vaultRoot) {
+        var saved = settingsMap(persistedSettings.quickNoteTemplate)
+        if (saved.mode === "default")
+            return saved
+        if (saved.mode === "selected" && saved.vaultRoot === vaultRoot
+                && saved.folder === templateFolder(vaultRoot) && typeof saved.path === "string")
+            return saved
+        return { mode: "none" }
+    }
+
+    function setQuickNoteTemplate(vaultRoot, mode, path) {
+        var preference = { mode: mode }
+        if (mode === "selected") {
+            preference.vaultRoot = vaultRoot
+            preference.folder = templateFolder(vaultRoot)
+            preference.path = path
+        }
+        persistedSettings.quickNoteTemplate = JSON.stringify(preference)
+    }
+
+    function chooseTemplate(vaultRoot, title, applyTemplate, allowNone) {
+        var folder = templateFolder(vaultRoot)
         pageStack.push(Qt.resolvedUrl("pages/TemplatePickerPage.qml"), {
             vaultRoot: vaultRoot,
-            templateFolder: templateFolder(vaultRoot),
+            templateFolder: folder,
             pickerTitle: title,
-            applyTemplate: applyTemplate
+            applyTemplate: function(path, content) {
+                if (templateFolder(vaultRoot) !== folder)
+                    return { error: qsTr("The template folder changed. Reopen the picker.") }
+                return applyTemplate(path, content)
+            },
+            allowNone: !!allowNone
         })
+    }
+
+    function loadNoteTemplate(vaultRoot, path) {
+        if (!path)
+            return { ok: true, content: "" }
+        var result = vault.readTemplate(vaultRoot, templateFolder(vaultRoot), path)
+        if (!result.ok)
+            return { ok: false, error: qsTr("Unable to load template “%1”. Check the template setting.").arg(path) }
+        return result
+    }
+
+    function createNamedNote(folder, title, content, timestamp) {
+        var prefix = folder ? folder + "/" : ""
+        return createNoteWithUniqueName(function(suffix) {
+            return prefix + title + (suffix ? " " + suffix : "") + ".md"
+        }, function(path) {
+            return vault.createNote(path, NoteTemplates.expand(
+                                        content, NoteTemplates.titleFromFilename(path), timestamp))
+        })
+    }
+
+    function createDefaultNote(folder) {
+        var root = vault.vaultPath
+        var template = loadNoteTemplate(root, defaultNoteTemplate(root))
+        if (!template.ok)
+            return { result: template }
+        return createNamedNote(folder, "Untitled", template.content, new Date())
     }
 
     // A leading slash refers to the vault root, not the filesystem root.
@@ -140,15 +210,19 @@ ApplicationWindow {
         currentNote = relativePath
     }
 
-    function openVaultNote(vaultRoot, relativePath, openInSourceEditor, heading) {
+    function openVaultNote(vaultRoot, relativePath, openInSourceEditor, heading, replaceCurrentPage) {
         setCurrentNoteLocation(vaultRoot, relativePath)
-        pageStack.push(notePage, {
+        var properties = {
             noteVault: vaultRoot,
             notePath: relativePath,
             noteHeading: heading || "",
             usePreview: !openInSourceEditor,
             focusSourceOnOpen: !!openInSourceEditor
-        })
+        }
+        if (replaceCurrentPage)
+            pageStack.replace(notePage, properties)
+        else
+            pageStack.push(notePage, properties)
     }
 
     ConfigurationGroup {
@@ -169,6 +243,8 @@ ApplicationWindow {
         property string vaultNames: "{}"
         property string attachmentSettings: "{}"
         property string templateFolders: "{}"
+        property string defaultNoteTemplates: "{}"
+        property string quickNoteTemplate: "{}"
     }
 
     function openQuickCapture() {
@@ -184,6 +260,15 @@ ApplicationWindow {
         }
         try {
             var captureVaultRoot = vault.vaultPath
+            var preference = quickNoteTemplate(captureVaultRoot)
+            var templatePath = preference.mode === "default"
+                    ? defaultNoteTemplate(captureVaultRoot) : preference.path
+            var template = loadNoteTemplate(captureVaultRoot, templatePath)
+            if (!template.ok) {
+                pageStack.push(quickCaptureErrorPage, { statusText: template.error })
+                appWindow.activate()
+                return
+            }
             var folder = quickNoteFolder
             var folderResult = vault.listVaultEntries(folder)
             if (!folderResult.ok && folder.length) {
@@ -197,14 +282,8 @@ ApplicationWindow {
                 return
             }
             var now = new Date()
-            function twoDigits(value) { return value < 10 ? "0" + value : value }
-            var base = "Quick note " + now.getFullYear() + "-" + twoDigits(now.getMonth() + 1)
-                    + "-" + twoDigits(now.getDate()) + " " + twoDigits(now.getHours())
-                    + "-" + twoDigits(now.getMinutes()) + "-" + twoDigits(now.getSeconds())
-            var created = appWindow.createNoteWithUniqueName(function(suffix) {
-                return (folder.length ? folder + "/" : "") + base
-                        + (suffix ? " " + suffix : "") + ".md"
-            }, function(path) { return vault.createNote(path, "") })
+            var base = "Quick note " + NoteTemplates.formatDateTime(now, "YYYY-MM-DD HH-mm-ss")
+            var created = createNamedNote(folder, base, template.content, now)
             var result = created.result
             if (!result.ok) {
                 pageStack.push(quickCaptureErrorPage, {
@@ -221,14 +300,15 @@ ApplicationWindow {
     }
 
     function createNoteFromCover() {
-        var base = currentFolder.length ? currentFolder + "/" : ""
-        var created = appWindow.createNoteWithUniqueName(function(suffix) {
-            return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
-        }, function(path) { return vault.createNote(path, "") })
-        if (created.result.ok) {
+        var created = createDefaultNote(currentFolder)
+        if (created.result.ok)
             openVaultNote(vault.vaultPath, created.path, true)
-            appWindow.activate()
-        }
+        else
+            pageStack.push(quickCaptureErrorPage, {
+                heading: qsTr("Unable to create note"),
+                statusText: created.result.error
+            })
+        appWindow.activate()
     }
 
     initialPage: vaultsPageFactory

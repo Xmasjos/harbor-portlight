@@ -13,6 +13,9 @@ A Markdown file in a vault.
 **Template**:
 A Markdown note in the vault's designated template folder or one of its subfolders. Portlight can expand its variables when creating a note or inserting its contents into an open note.
 
+**Default template**:
+An optional template used for new notes in a vault. Quick notes can inherit the default from their destination vault.
+
 **Markdown source**:
 The plain-text contents of a note, including Markdown and unfamiliar syntax; the source being edited, not a rendered preview.
 

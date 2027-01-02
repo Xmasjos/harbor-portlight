@@ -19,12 +19,17 @@ Page {
     property var fileSelectionDocument: null
     property var fileSelectionIndex: null
     property int searchRequestId: 0
-    property string pendingTemplateNote: ""
-    property string pendingTemplateVault: ""
     property string folderTitle: currentFolder.length
             ? currentFolder.slice(currentFolder.lastIndexOf("/") + 1)
             : (appWindow.vaultName(vault.vaultPath) || "Obsidian notes")
     signal clearSearchRequested()
+
+    TemplateAvailability {
+        id: templateAvailability
+        vaultRoot: vault.vaultPath
+        active: !vaultBrowserPage.fileSelectionMode && vaultBrowserPage.status === PageStatus.Active
+                && Qt.application.active
+    }
 
     ListModel {
         id: notesModel
@@ -109,10 +114,7 @@ Page {
     }
 
     function createUntitledNote() {
-        var base = currentFolder.length ? currentFolder + "/" : ""
-        var created = appWindow.createNoteWithUniqueName(function(suffix) {
-            return base + "Untitled" + (suffix ? " " + suffix : "") + ".md"
-        }, function(path) { return vault.createNote(path, "") })
+        var created = appWindow.createDefaultNote(currentFolder)
         var result = created.result
         if (result.ok) {
             appWindow.openVaultNote(vault.vaultPath, created.path, true)
@@ -128,38 +130,16 @@ Page {
         appWindow.chooseTemplate(root, qsTr("Create from template"),
             function(path, content) {
                 if (vault.vaultPath !== root)
-                    return qsTr("The active vault changed")
+                    return { error: qsTr("The active vault changed") }
 
                 var now = new Date()
                 var title = NoteTemplates.initialTitle(path, now)
                 if (!title)
-                    return qsTr("The template produces an invalid note filename")
+                    return { error: qsTr("The template produces an invalid note filename") }
 
-                var prefix = folder ? folder + "/" : ""
-                var created = appWindow.createNoteWithUniqueName(function(suffix) {
-                    return prefix + title + (suffix ? " " + suffix : "") + ".md"
-                }, function(destination) {
-                    var finalTitle = NoteTemplates.titleFromFilename(destination)
-                    return vault.createNote(destination, NoteTemplates.expand(content, finalTitle, now))
-                })
-                if (!created.result.ok)
-                    return created.result.error
-                vaultBrowserPage.pendingTemplateVault = root
-                vaultBrowserPage.pendingTemplateNote = created.path
-                return ""
+                var created = appWindow.createNamedNote(folder, title, content, now)
+                return created.result.ok ? { notePath: created.path } : { error: created.result.error }
             })
-    }
-
-    Timer {
-        interval: 50
-        repeat: true
-        running: vaultBrowserPage.pendingTemplateNote.length > 0
-        onTriggered: {
-            if (pageStack.currentPage !== vaultBrowserPage || pageStack.busy) return
-            var path = vaultBrowserPage.pendingTemplateNote
-            vaultBrowserPage.pendingTemplateNote = ""
-            appWindow.openVaultNote(vaultBrowserPage.pendingTemplateVault, path, true)
-        }
     }
 
     function parentFolder(path) {
@@ -227,8 +207,7 @@ Page {
             }
             MenuItem {
                 text: qsTr("Create from template")
-                visible: !vaultBrowserPage.fileSelectionMode
-                         && appWindow.templateFolder(vault.vaultPath).length > 0
+                visible: templateAvailability.available
                 onClicked: vaultBrowserPage.chooseTemplate()
             }
             MenuItem {

@@ -273,7 +273,7 @@ QString VaultStore::templateFolderPath(const QString &relativeFolder) const
     return resolved == QDir(root).filePath(relativeFolder) ? resolved : QString();
 }
 
-QVariantMap VaultStore::listTemplates(const QString &relativeFolder) const
+QVariantMap VaultStore::listTemplates(const QString &relativeFolder, bool stopAfterFirst) const
 {
     const QString folder = templateFolderPath(relativeFolder);
     if (folder.isEmpty())
@@ -285,8 +285,11 @@ QVariantMap VaultStore::listTemplates(const QString &relativeFolder) const
                          QDirIterator::Subdirectories);
     while (entries.hasNext()) {
         entries.next();
-        if (VaultFileUtils::isMarkdownFile(entries.fileInfo()))
-            paths.append(root.relativeFilePath(entries.filePath()));
+        if (!VaultFileUtils::isMarkdownFile(entries.fileInfo()))
+            continue;
+        paths.append(root.relativeFilePath(entries.filePath()));
+        if (stopAfterFirst)
+            break;
     }
     paths.sort(Qt::CaseInsensitive);
     return {{QStringLiteral("ok"), true}, {QStringLiteral("paths"), paths}};

@@ -63,6 +63,9 @@ VaultIndex *VaultBackend::indexForVault(const QString &path)
             if (index->vaultPath() == m_store.vaultPath())
                 emit folderChanged();
         });
+        connect(index, &VaultIndex::scanFinished, this, [this, index]() {
+            emit vaultScanFinished(index->vaultPath());
+        });
     }
     return index;
 }
@@ -152,7 +155,8 @@ bool VaultBackend::isTemplateFolder(const QString &vaultPath, const QString &fol
     return !VaultStore(vaultPath).templateFolderPath(folder).isEmpty();
 }
 
-int VaultBackend::listTemplatesAsync(const QString &vaultPath, const QString &folder)
+int VaultBackend::listTemplatesAsync(const QString &vaultPath, const QString &folder,
+                                     bool stopAfterFirst)
 {
     const int requestId = ++m_templateRequestId;
     auto watcher = new QFutureWatcher<QVariantMap>(this);
@@ -160,8 +164,8 @@ int VaultBackend::listTemplatesAsync(const QString &vaultPath, const QString &fo
         emit templatesListed(requestId, watcher->result());
         watcher->deleteLater();
     });
-    watcher->setFuture(QtConcurrent::run([vaultPath, folder]() {
-        return VaultStore(vaultPath).listTemplates(folder);
+    watcher->setFuture(QtConcurrent::run([vaultPath, folder, stopAfterFirst]() {
+        return VaultStore(vaultPath).listTemplates(folder, stopAfterFirst);
     }));
     return requestId;
 }

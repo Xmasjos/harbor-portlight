@@ -69,6 +69,7 @@ DISTFILES += qml/harbour-portlight.qml \
     qml/components/RichTextArea.qml \
     qml/components/SourceEditor.qml \
     qml/components/NoteTemplates.js \
+    qml/components/TemplateAvailability.qml \
     qml/components/PreviewEditor.qml \
     qml/components/ImageSizeEditor.qml \
     qml/components/ImageInversion.qml \
