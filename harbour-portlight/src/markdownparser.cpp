@@ -925,35 +925,40 @@ int MarkdownParser::sourcePositionForPreview(int start, int length, QObject *qui
     return *(next - 1) + 1;
 }
 
-QRectF MarkdownParser::previewImageRect(QObject *quickDocument, int imageIndex) const
+QVariantMap MarkdownParser::previewOverlayRects(QObject *quickDocument) const
 {
+    QVariantMap rects;
     const auto quick = qobject_cast<QQuickTextDocument *>(quickDocument);
     if (!quick)
-        return QRectF();
+        return rects;
     QTextDocument *document = quick->textDocument();
-    const QString anchor = QStringLiteral("preview-image:") + QString::number(imageIndex);
     for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const QTextFragment fragment = it.fragment();
             const QTextCharFormat format = fragment.charFormat();
-            if (format.anchorHref() != anchor || !format.isImageFormat())
+            if (!format.isImageFormat() || format.anchorHref().isEmpty())
                 continue;
             const QTextImageFormat image = format.toImageFormat();
             const QRectF blockRect = document->documentLayout()->blockBoundingRect(block);
             const QTextLayout *layout = block.layout();
             if (!layout)
-                return QRectF();
+                continue;
             const int position = fragment.position() - block.position();
             const QTextLine line = layout->lineForTextPosition(position);
             if (!line.isValid())
-                return QRectF();
+                continue;
             const qreal left = qMin(line.cursorToX(position), line.cursorToX(position + 1));
-            return QRectF(blockRect.left() + left,
-                          blockRect.top() + line.y() + line.ascent() - image.height(),
-                          image.width(), image.height());
+            const qreal x = blockRect.left() + left;
+            const qreal lineTop = blockRect.top() + line.y();
+            const QString anchor = format.anchorHref();
+            // Task artwork is centered on the line. Attachment artwork fills its placeholder.
+            const QRectF rect = anchor.startsWith(QLatin1String("task:"))
+                    ? QRectF(x, lineTop, image.width(), line.height())
+                    : QRectF(x, lineTop + line.ascent() - image.height(), image.width(), image.height());
+            rects.insert(anchor, rect);
         }
     }
-    return QRectF();
+    return rects;
 }
 
 void MarkdownParser::setSource(const QString &source)

@@ -24,7 +24,8 @@ Item {
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
-    readonly property int taskMarkerWidth: Math.round(Math.round(Theme.fontSizeMedium * 1.25) * 30 / 24)
+    readonly property int taskIconSize: Math.round(Theme.fontSizeMedium * 1.25)
+    readonly property int taskMarkerWidth: Math.round(taskIconSize * 30 / 24)
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
     readonly property string transparentImage: "data:image/svg+xml;base64,"
@@ -244,19 +245,11 @@ Item {
         onParseFinished: preview.openPendingRegion()
     }
 
-    FontMetrics {
-        id: previewFontMetrics
-        font.pixelSize: Theme.fontSizeMedium
-    }
-
     function escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
 
     function taskIcon(checked, color) {
-        // A baseline-aligned image must fit within the text ascent to keep the line height.
-        var height = Math.max(1, Math.floor(previewFontMetrics.ascent))
-        var viewWidth = 24 * taskMarkerWidth / height
         var rgb = "#" + color.toString().slice(-6)
         var shape
         if (checked) {
@@ -268,10 +261,9 @@ Item {
             shape = "<rect x='2' y='2' width='20' height='20' rx='3'"
                     + " fill='none' stroke='" + rgb + "' stroke-width='2'/>"
         }
-        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 " + viewWidth + " 24'"
-                + " width='" + taskMarkerWidth + "' height='" + height + "'>" + shape + "</svg>"
-        return "<img src='data:image/svg+xml;base64," + Qt.btoa(svg)
-                + "' width='" + taskMarkerWidth + "' height='" + height + "'/>"
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'"
+                + " width='" + taskIconSize + "' height='" + taskIconSize + "'>" + shape + "</svg>"
+        return "data:image/svg+xml;base64," + Qt.btoa(svg)
     }
 
     function renderImage(node, images, listDepth, linkDestination) {
@@ -322,18 +314,18 @@ Item {
         return /\.gif(?:[?#]|$)/i.test(entry.destination)
     }
 
-    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText, linkDestination) {
+    function renderChildren(nodes, parentType, listDepth, overlays, strikeTaskText, linkDestination) {
         var result = ""
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i]
-            var content = renderNode(node, parentType, listDepth, images,
+            var content = renderNode(node, parentType, listDepth, overlays,
                                      strikeTaskText && node.type === "paragraph", linkDestination)
             result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
         }
         return result
     }
 
-    function renderNode(node, parentType, listDepth, images, strikeParagraph, linkDestination) {
+    function renderNode(node, parentType, listDepth, overlays, strikeParagraph, linkDestination) {
         if (node.type === "text")
             return escapeHtml(node.text)
         if (node.type === "hardBreak" || node.type === "softBreak")
@@ -341,14 +333,14 @@ Item {
         if (node.type === "thematicBreak")
             return "<hr/>"
         if (node.type === "image")
-            return renderImage(node, images, listDepth, linkDestination)
+            return renderImage(node, overlays.images, listDepth, linkDestination)
 
         var attributes = node.attributes || {}
         var isTask = node.type === "listItem" && attributes.task
         var isList = node.type === "orderedList" || node.type === "unorderedList"
         if (node.type === "link")
             linkDestination = attributes.destination
-        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), images,
+        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), overlays,
                                      isTask && attributes.checked, linkDestination)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
@@ -367,9 +359,10 @@ Item {
                 tag = "div"
                 style = "-qt-block-indent:" + (listDepth - 1) + ";"
             }
-            var icon = attributes.checked ? checkedTaskIcon : openTaskIcon
+            overlays.tasks.push({ offset: attributes.taskOffset, checked: attributes.checked })
+            // The overlay draws the full-size icon. This placeholder only reserves horizontal space.
             var checkbox = "<a href='task:" + attributes.taskOffset
-                    + "' style='text-decoration:none'>" + icon + "</a>"
+                    + "'><img src='" + transparentImage + "' width='" + taskMarkerWidth + "' height='1'/></a>"
             // Reserve the marker's width on wrapped lines and place it in that space on the first line.
             var hangingIndent = "margin-left:" + taskMarkerWidth + "px;text-indent:-" + taskMarkerWidth + "px;"
             // Keep the first paragraph of a loose task item as compact as a tight item.
@@ -563,11 +556,19 @@ Item {
             property int imageRevision: 0
             property var contextImage: null
             readonly property var content: {
-                if (!preview.document.relativePath)
-                    return { markup: "", images: [] }
-                var images = []
-                var markup = preview.renderChildren(region.children, "", 0, images)
-                return { markup: markup, images: images }
+                var result = { markup: "", images: [], tasks: [] }
+                if (preview.document.relativePath)
+                    result.markup = preview.renderChildren(region.children, "", 0, result)
+                return result
+            }
+            readonly property var overlayRects: {
+                if (!content.tasks.length && !content.images.length)
+                    return {}
+                var text = rendered.text
+                var layoutWidth = rendered.width
+                var layoutHeight = rendered.height
+                var revision = imageRevision
+                return parser.previewOverlayRects(rendered.textDocument)
             }
             width: ListView.view.width
             contentHeight: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
@@ -647,9 +648,10 @@ Item {
                 readOnly: true
                 activeFocusOnPress: false
                 color: Theme.primaryColor
-                font: previewFontMetrics.font
+                font.pixelSize: Theme.fontSizeMedium
 
                 MouseArea {
+                    id: renderedMouse
                     anchors.fill: parent
                     property bool held: false
                     onPressed: held = false
@@ -668,11 +670,8 @@ Item {
                         if (held)
                             return
                         var link = rendered.linkAt(mouse.x, mouse.y)
-                        var task = /^task:(\d+)$/.exec(link)
                         var image = /^preview-image:(\d+)$/.exec(link)
-                        if (task) {
-                            preview.toggleTask(row.region, Number(task[1]))
-                        } else if (image && !parser.parsing) {
+                        if (image && !parser.parsing) {
                             var entry = row.content.images[Number(image[1])]
                             var url = entry ? preview.resolveImage(entry) : ""
                             if (entry && (url || entry.linkDestination))
@@ -709,6 +708,28 @@ Item {
             }
 
             Repeater {
+                model: row.content.tasks
+                delegate: MouseArea {
+                    readonly property rect lineRect: row.overlayRects["task:" + modelData.offset]
+                                                     || Qt.rect(0, 0, 0, 0)
+                    x: rendered.x + lineRect.x
+                    y: rendered.y + lineRect.y + (lineRect.height - height) / 2
+                    width: lineRect.width
+                    height: Math.max(lineRect.height, preview.taskIconSize)
+                    visible: !row.editing && width > 0
+                    onClicked: preview.toggleTask(row.region, modelData.offset)
+                    onPressAndHold: renderedMouse.editRegion(x + mouse.x - rendered.x, y + mouse.y - rendered.y)
+
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: preview.taskIconSize
+                        height: width
+                        source: modelData.checked ? preview.checkedTaskIcon : preview.openTaskIcon
+                    }
+                }
+            }
+
+            Repeater {
                 id: imageOverlays
                 model: row.content.images
                 onItemAdded: ++row.imageRevision
@@ -726,13 +747,7 @@ Item {
                     property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
                     readonly property bool gifLoading: gif.status === GifSource.Loading
                     readonly property bool gifFailed: gif.status === GifSource.Error
-                    property rect imageRect: {
-                        var text = rendered.text
-                        var layoutWidth = rendered.width
-                        var layoutHeight = rendered.height
-                        var revision = row.imageRevision
-                        return parser.previewImageRect(rendered.textDocument, index)
-                    }
+                    property rect imageRect: row.overlayRects["preview-image:" + index] || Qt.rect(0, 0, 0, 0)
                     x: rendered.x + imageRect.x
                     y: rendered.y + imageRect.y
                     width: imageRect.width
