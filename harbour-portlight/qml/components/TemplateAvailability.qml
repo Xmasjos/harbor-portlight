@@ -6,7 +6,7 @@ Item {
 
     property string vaultRoot
     property bool active: false
-    readonly property string folder: appWindow.templateFolder(vaultRoot)
+    readonly property string folder: appWindow.activeTemplateFolder(vaultRoot)
     property bool available: false
     property int requestId: 0
 

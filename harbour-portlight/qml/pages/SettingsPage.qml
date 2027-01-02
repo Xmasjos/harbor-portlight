@@ -10,6 +10,7 @@ Page {
     readonly property var vaultPaths: appWindow.registeredVaultPaths()
     readonly property string settingsVaultPath: defaultVaultPath()
     readonly property string quickTemplateVault: selectedVaultPath()
+    readonly property string quickTemplateFolder: appWindow.activeTemplateFolder(quickTemplateVault)
     readonly property var quickTemplatePreference: appWindow.quickNoteTemplate(quickTemplateVault)
 
     function defaultVaultPath() {
@@ -100,6 +101,7 @@ Page {
             ComboBox {
                 id: quickTemplateMode
                 width: parent.width
+                visible: settingsPage.quickTemplateFolder.length > 0
                 label: qsTr("Template")
                 automaticSelection: false
                 readonly property var modes: ["none", "default", "selected"]
@@ -120,14 +122,13 @@ Page {
                     }
                     MenuItem {
                         text: qsTr("Select template")
-                        enabled: appWindow.templateFolder(settingsPage.quickTemplateVault).length > 0
                         onClicked: settingsPage.chooseQuickTemplate()
                     }
                 }
             }
             ValueButton {
                 width: parent.width
-                visible: settingsPage.quickTemplatePreference.mode === "selected"
+                visible: quickTemplateMode.visible && settingsPage.quickTemplatePreference.mode === "selected"
                 label: qsTr("Selected template")
                 value: settingsPage.quickTemplatePreference.path || ""
                 onClicked: settingsPage.chooseQuickTemplate()

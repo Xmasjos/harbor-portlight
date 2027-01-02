@@ -10,6 +10,8 @@ Page {
     readonly property var attachmentPreferences: appWindow.attachmentPreferences(vaultRoot)
     readonly property var attachmentLocations: ["root", "note", "subfolder", "vaultFolder"]
     readonly property string templateFolder: appWindow.templateFolder(vaultRoot)
+    readonly property bool templatesEnabled: appWindow.templatesEnabled(vaultRoot)
+    readonly property bool templateConfigured: templatesEnabled && templateFolder.length > 0
     readonly property var defaultTemplate: appWindow.defaultTemplatePreference(vaultRoot)
     property string templateFolderError: ""
 
@@ -130,9 +132,19 @@ Page {
             }
 
             SectionHeader { text: qsTr("Templates") }
+            TextSwitch {
+                text: qsTr("Enable templates")
+                automaticCheck: false
+                checked: vaultSettingsPage.templatesEnabled
+                onClicked: {
+                    appWindow.setTemplatesEnabled(vaultSettingsPage.vaultRoot, !checked)
+                    vaultSettingsPage.templateFolderError = ""
+                }
+            }
             ValueButton {
                 width: parent.width
                 label: qsTr("Template folder")
+                enabled: vaultSettingsPage.templatesEnabled
                 value: {
                     var folder = vaultSettingsPage.templateFolder
                     if (folder === ".") return qsTr("Vault root")
@@ -140,20 +152,11 @@ Page {
                 }
                 onClicked: pageStack.push(templateFolderPicker, { vaultRoot: vaultSettingsPage.vaultRoot })
             }
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: vaultSettingsPage.templateFolder.length > 0
-                text: qsTr("Clear template folder")
-                onClicked: {
-                    appWindow.setTemplateFolder(vaultSettingsPage.vaultRoot, "")
-                    vaultSettingsPage.templateFolderError = ""
-                }
-            }
             TextSwitch {
                 text: qsTr("Use default template")
                 description: qsTr("Apply a template when creating a new note")
                 automaticCheck: false
-                enabled: vaultSettingsPage.templateFolder.length > 0
+                enabled: vaultSettingsPage.templateConfigured
                 checked: vaultSettingsPage.defaultTemplate.enabled
                 onClicked: appWindow.setDefaultTemplatePreference(
                                vaultSettingsPage.vaultRoot, "enabled", !checked)
@@ -162,7 +165,7 @@ Page {
                 width: parent.width
                 label: qsTr("Default template")
                 value: vaultSettingsPage.defaultTemplate.path || qsTr("Select template")
-                enabled: vaultSettingsPage.defaultTemplate.enabled
+                enabled: vaultSettingsPage.templateConfigured && vaultSettingsPage.defaultTemplate.enabled
                 onClicked: {
                     var root = vaultSettingsPage.vaultRoot
                     appWindow.chooseTemplate(root, qsTr("Default template for new notes"), function(path) {

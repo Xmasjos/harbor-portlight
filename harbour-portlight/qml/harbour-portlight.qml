@@ -104,6 +104,22 @@ ApplicationWindow {
         persistedSettings.templateFolders = JSON.stringify(folders)
     }
 
+    function templatesEnabled(vaultRoot) {
+        var enabled = settingsMap(persistedSettings.templatesEnabledByVault)[vaultRoot]
+        return typeof enabled === "boolean" ? enabled : templateFolder(vaultRoot).length > 0
+    }
+
+    function setTemplatesEnabled(vaultRoot, enabled) {
+        if (!vaultRoot.length) return
+        var settings = settingsMap(persistedSettings.templatesEnabledByVault)
+        settings[vaultRoot] = enabled
+        persistedSettings.templatesEnabledByVault = JSON.stringify(settings)
+    }
+
+    function activeTemplateFolder(vaultRoot) {
+        return templatesEnabled(vaultRoot) ? templateFolder(vaultRoot) : ""
+    }
+
     function defaultTemplatePreference(vaultRoot) {
         var folder = templateFolder(vaultRoot)
         var saved = settingsMap(persistedSettings.defaultNoteTemplates)[vaultRoot]
@@ -151,13 +167,14 @@ ApplicationWindow {
     }
 
     function chooseTemplate(vaultRoot, title, applyTemplate) {
-        var folder = templateFolder(vaultRoot)
+        var folder = activeTemplateFolder(vaultRoot)
+        if (!folder) return
         pageStack.push(Qt.resolvedUrl("pages/TemplatePickerPage.qml"), {
             vaultRoot: vaultRoot,
             templateFolder: folder,
             pickerTitle: title,
             applyTemplate: function(path, content) {
-                if (templateFolder(vaultRoot) !== folder)
+                if (activeTemplateFolder(vaultRoot) !== folder)
                     return { error: qsTr("The template folder changed. Reopen the picker.") }
                 return applyTemplate(path, content)
             }
@@ -165,9 +182,10 @@ ApplicationWindow {
     }
 
     function loadNoteTemplate(vaultRoot, path) {
-        if (!path)
+        var folder = activeTemplateFolder(vaultRoot)
+        if (!path || !folder)
             return { ok: true, content: "" }
-        var result = vault.readTemplate(vaultRoot, templateFolder(vaultRoot), path)
+        var result = vault.readTemplate(vaultRoot, folder, path)
         if (!result.ok)
             return { ok: false, error: qsTr("Unable to load template “%1”. Check the template setting.").arg(path) }
         return result
@@ -252,6 +270,7 @@ ApplicationWindow {
         property string vaultNames: "{}"
         property string attachmentSettings: "{}"
         property string templateFolders: "{}"
+        property string templatesEnabledByVault: "{}"
         property string defaultNoteTemplates: "{}"
         property string quickNoteTemplate: "{}"
     }
