@@ -25,6 +25,8 @@ Item {
     readonly property bool editing: activeRegionId >= 0
     readonly property bool composing: activeInput && activeInput.inputMethodComposing
     readonly property bool emptyNote: document && document.editorContents.length === 0
+    readonly property int taskIconSize: Math.round(Theme.fontSizeMedium * 1.25)
+    readonly property int taskMarkerWidth: Math.round(taskIconSize * 30 / 24)
     readonly property string openTaskIcon: taskIcon(false, Theme.primaryColor)
     readonly property string checkedTaskIcon: taskIcon(true, Theme.highlightColor)
     readonly property string transparentImage: "data:image/svg+xml;base64,"
@@ -299,9 +301,6 @@ Item {
     }
 
     function taskIcon(checked, color) {
-        var size = Math.round(Theme.fontSizeMedium * 1.25)
-        // Qt centers the whole image. Extra canvas below the square raises its artwork.
-        var imageHeight = Math.round(size * 30 / 24)
         var rgb = "#" + color.toString().slice(-6)
         var shape
         if (checked) {
@@ -313,13 +312,12 @@ Item {
             shape = "<rect x='2' y='2' width='20' height='20' rx='3'"
                     + " fill='none' stroke='" + rgb + "' stroke-width='2'/>"
         }
-        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'"
-                + " width='" + size + "' height='" + imageHeight + "'>" + shape + "</svg>"
-        return "<img src='data:image/svg+xml;base64," + Qt.btoa(svg)
-                + "' align='middle' width='" + size + "' height='" + imageHeight + "'/>"
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'"
+                + " width='" + taskIconSize + "' height='" + taskIconSize + "'>" + shape + "</svg>"
+        return "data:image/svg+xml;base64," + Qt.btoa(svg)
     }
 
-    function renderImage(node, images, listDepth, linkDestination) {
+    function renderImage(node, overlays, listDepth, linkDestination) {
         var attributes = node.attributes
         var wikiEmbed = !!attributes.wikiEmbed
         var destination = attributes.destination
@@ -329,8 +327,8 @@ Item {
         var label = attributes.caption
         if (wikiEmbed && !label)
             label = destination.substring(destination.lastIndexOf("/") + 1)
-        var index = images.length
-        images.push({
+        var index = overlays.images.length
+        overlays.images.push({
             destination: destination,
             wikiEmbed: wikiEmbed,
             displayDestination: document.imageDestination(destination, wikiEmbed)
@@ -340,7 +338,8 @@ Item {
             label: label,
             width: isFinite(width) && isFinite(height) ? width : 0,
             height: isFinite(width) && isFinite(height) ? height : 0,
-            listDepth: listDepth
+            // Qt indents each list level by 40 pixels before applying the task marker margin.
+            widthInset: listDepth * 40 + (overlays.taskLabel ? taskMarkerWidth : 0)
         })
         return "<portlight-image-" + index + ">"
     }
@@ -352,7 +351,7 @@ Item {
     }
 
     function imageSize(image, entry, availableWidth) {
-        var maxWidth = Math.max(1, availableWidth - entry.listDepth * 40)
+        var maxWidth = Math.max(1, availableWidth - entry.widthInset)
         var requestedWidth = entry.width || image.implicitWidth
         var width = Math.min(maxWidth, requestedWidth)
         var height = entry.height ? entry.height * (width / requestedWidth)
@@ -367,34 +366,41 @@ Item {
         return /\.gif(?:[?#]|$)/i.test(entry.destination)
     }
 
-    function renderChildren(nodes, parentType, listDepth, images, strikeTaskText, linkDestination) {
+    function renderChildren(nodes, parentType, listDepth, overlays, strikeTaskText, linkDestination) {
         var result = ""
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i]
-            var content = renderNode(node, parentType, listDepth, images,
+            var content = renderNode(node, parentType, listDepth, overlays,
                                      strikeTaskText && node.type === "paragraph", linkDestination)
             result += strikeTaskText && !node.block ? "<s>" + content + "</s>" : content
         }
         return result
     }
 
-    function renderNode(node, parentType, listDepth, images, strikeParagraph, linkDestination) {
-        if (node.type === "text")
+    function renderNode(node, parentType, listDepth, overlays, strikeParagraph, linkDestination) {
+        if (node.type === "text") {
+            if (overlays.taskLabel)
+                overlays.taskLabel.text += node.text
             return escapeHtml(node.text)
-        if (node.type === "hardBreak" || node.type === "softBreak")
+        }
+        if (node.type === "hardBreak" || node.type === "softBreak") {
+            if (overlays.taskLabel)
+                overlays.taskLabel.text += "\n"
             return "<br/>"
+        }
         if (node.type === "thematicBreak")
             return "<hr/>"
         if (node.type === "image")
-            return renderImage(node, images, listDepth, linkDestination)
+            return renderImage(node, overlays, listDepth, linkDestination)
 
         var attributes = node.attributes || {}
-        var isTask = node.type === "listItem" && attributes.task
+        if (node.type === "listItem" && attributes.task)
+            return renderTask(node, attributes, parentType, listDepth, overlays, linkDestination)
         var isList = node.type === "orderedList" || node.type === "unorderedList"
         if (node.type === "link")
             linkDestination = attributes.destination
-        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), images,
-                                     isTask && attributes.checked, linkDestination)
+        var content = renderChildren(node.children || [], node.type, listDepth + (isList ? 1 : 0), overlays,
+                                     false, linkDestination)
         if (strikeParagraph)
             content = "<s>" + content + "</s>"
         var tags = {
@@ -403,30 +409,51 @@ Item {
             codeBlock: "pre", quote: "blockquote"
         }
         var tag = tags[node.type]
-        var style = ""
         if (node.type === "heading")
             tag = "h" + attributes.level
-        if (isTask) {
-            // The checkbox is the marker. Only nested task rows need a list indent.
-            if (parentType === "unorderedList") {
-                tag = "div"
-                style = "-qt-block-indent:" + (listDepth - 1) + ";"
-            }
-            var icon = attributes.checked ? checkedTaskIcon : openTaskIcon
-            var checkbox = "<a href='task:" + attributes.taskOffset
-                    + "' style='text-decoration:none'>" + icon + "&nbsp;</a>"
-            // Keep the first paragraph of a loose task item as compact as a tight item.
-            if (content.indexOf("<p>") === 0)
-                content = "<p style='" + style + "margin-top:0;margin-bottom:0'>"
-                        + checkbox + content.substring(3)
-            else
-                content = checkbox + content
-        }
         if (node.type === "orderedList")
             return "<ol start='" + attributes.start + "'>" + content + "</ol>"
         if (!tag)
             return content
-        return "<" + tag + (style ? " style='" + style + "'" : "") + ">" + content + "</" + tag + ">"
+        return "<" + tag + ">" + content + "</" + tag + ">"
+    }
+
+    function renderTask(node, attributes, parentType, listDepth, overlays, linkDestination) {
+        var children = node.children || []
+        var labelEnd = 0
+        var labelNodes
+        if (children.length && children[0].type === "paragraph") {
+            labelNodes = children[0].children || []
+            labelEnd = 1
+        } else {
+            while (labelEnd < children.length && !children[labelEnd].block)
+                ++labelEnd
+            labelNodes = children.slice(0, labelEnd)
+        }
+
+        var unordered = parentType === "unorderedList"
+        var tag = unordered ? "div" : "li"
+        // The checkbox replaces the bullet, so an unordered task uses one less level of indent.
+        var labelDepth = unordered ? listDepth - 1 : listDepth
+        var indent = unordered ? "-qt-block-indent:" + labelDepth + ";" : ""
+        var labelOverlays = { images: overlays.images, tasks: overlays.tasks, taskLabel: { text: "" } }
+        var label = renderChildren(labelNodes, node.type, labelDepth, labelOverlays,
+                                   attributes.checked, linkDestination)
+        var text = labelOverlays.taskLabel.text
+        var rtl = parser.isRightToLeft(text)
+        var margin = rtl ? "margin-right:" : "margin-left:"
+        var direction = rtl ? "rtl" : "ltr"
+        var hangingIndent = margin + taskMarkerWidth + "px;text-indent:-" + taskMarkerWidth + "px;"
+        // A marker without text on its line must reserve enough height for its touch target.
+        var markerHeight = text.split("\n", 1)[0].trim() ? 1 : taskIconSize
+        var checkbox = "<a href='task:" + attributes.taskOffset + "'><img src='" + transparentImage
+                + "' width='" + taskMarkerWidth + "' height='" + markerHeight + "'/></a>"
+        overlays.tasks.push({ offset: attributes.taskOffset, checked: attributes.checked })
+
+        return "<" + tag + "><p dir='" + direction + "' style='" + indent + hangingIndent
+                + "margin-top:0;margin-bottom:0'>" + checkbox + label + "</p>"
+                + renderChildren(children.slice(labelEnd), node.type, listDepth, overlays,
+                                 attributes.checked, linkDestination) + "</" + tag + ">"
     }
 
     function beginToolbarCommand() {
@@ -606,11 +633,19 @@ Item {
             readonly property bool preformatted: region.children.length === 1
                                                  && region.children[0].type === "codeBlock"
             readonly property var content: {
-                if (!preview.document.relativePath)
-                    return { markup: "", images: [] }
-                var images = []
-                var markup = preview.renderChildren(region.children, "", 0, images)
-                return { markup: markup, images: images }
+                var result = { markup: "", images: [], tasks: [] }
+                if (preview.document.relativePath)
+                    result.markup = preview.renderChildren(region.children, "", 0, result)
+                return result
+            }
+            readonly property var overlayRects: {
+                if (!content.tasks.length && !content.images.length)
+                    return {}
+                var text = rendered.text
+                var layoutWidth = rendered.width
+                var layoutHeight = rendered.height
+                var revision = imageRevision
+                return parser.previewOverlayRects(rendered.textDocument)
             }
             width: ListView.view.width
             contentHeight: editing ? Math.max(Theme.itemSizeMedium, editorLoader.height) : rendered.height
@@ -682,7 +717,6 @@ Item {
                         var overlay = imageOverlays.itemAt(Number(index))
                         var image = overlay ? overlay.stillImage : null
                         if (image && image.status === Image.Ready && image.implicitWidth > 0) {
-                            // Qt's rich text layout indents each list level by 40 pixels.
                             var size = preview.imageSize(image, entry, availableWidth)
                             return "<a href='preview-image:" + index + "'><img src='" + preview.transparentImage
                                     + "' width='" + size.width + "' height='" + size.height + "'/></a>"
@@ -707,6 +741,7 @@ Item {
                 font.pixelSize: Theme.fontSizeMedium
 
                 MouseArea {
+                    id: renderedMouse
                     anchors.fill: parent
                     property bool held: false
                     onPressed: held = false
@@ -723,11 +758,8 @@ Item {
                         if (held)
                             return
                         var link = rendered.linkAt(mouse.x, mouse.y)
-                        var task = /^task:(\d+)$/.exec(link)
                         var image = /^preview-image:(\d+)$/.exec(link)
-                        if (task) {
-                            preview.toggleTask(row.region, Number(task[1]))
-                        } else if (image && !parser.parsing) {
+                        if (image && !parser.parsing) {
                             var entry = row.content.images[Number(image[1])]
                             var url = entry ? preview.resolveImage(entry) : ""
                             if (entry && (url || entry.linkDestination))
@@ -764,6 +796,28 @@ Item {
             }
 
             Repeater {
+                model: row.content.tasks
+                delegate: MouseArea {
+                    readonly property rect lineRect: row.overlayRects["task:" + modelData.offset]
+                                                     || Qt.rect(0, 0, 0, 0)
+                    x: rendered.x + lineRect.x
+                    y: rendered.y + lineRect.y + (lineRect.height - height) / 2
+                    width: lineRect.width
+                    height: Math.max(lineRect.height, preview.taskIconSize)
+                    visible: !row.editing && width > 0
+                    onClicked: preview.toggleTask(row.region, modelData.offset)
+                    onPressAndHold: renderedMouse.editRegion(x + mouse.x - rendered.x, y + mouse.y - rendered.y)
+
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: preview.taskIconSize
+                        height: width
+                        source: modelData.checked ? preview.checkedTaskIcon : preview.openTaskIcon
+                    }
+                }
+            }
+
+            Repeater {
                 id: imageOverlays
                 model: row.content.images
                 onItemAdded: ++row.imageRevision
@@ -781,13 +835,7 @@ Item {
                     property bool inverted: entry.invert && Theme.colorScheme === Theme.LightOnDark
                     readonly property bool gifLoading: gif.status === GifSource.Loading
                     readonly property bool gifFailed: gif.status === GifSource.Error
-                    property rect imageRect: {
-                        var text = rendered.text
-                        var layoutWidth = rendered.width
-                        var layoutHeight = rendered.height
-                        var revision = row.imageRevision
-                        return parser.previewImageRect(rendered.textDocument, index)
-                    }
+                    property rect imageRect: row.overlayRects["preview-image:" + index] || Qt.rect(0, 0, 0, 0)
                     x: rendered.x + imageRect.x
                     y: rendered.y + imageRect.y
                     width: imageRect.width

@@ -26,7 +26,8 @@ public:
                                              bool preformatted = false) const;
     Q_INVOKABLE int previewPositionForSource(int start, int length, QObject *quickDocument, int position,
                                             bool preformatted) const;
-    Q_INVOKABLE QRectF previewImageRect(QObject *quickDocument, int imageIndex) const;
+    Q_INVOKABLE QVariantMap previewOverlayRects(QObject *quickDocument) const;
+    Q_INVOKABLE bool isRightToLeft(const QString &text) const { return text.isRightToLeft(); }
     Q_INVOKABLE int headingPosition(const QString &fragment) const;
     static QString imageLabelWithSize(const QString &label, int width, int height);
     static QVariantMap imageSizeEdit(const QString &source, int imageIndex, int width, int height);

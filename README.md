@@ -42,7 +42,7 @@ The initial scope excludes Obsidian's proprietary app/runtime, automatic communi
 ## Technical direction
 
 1. **Silica / QML shell:** vault selection, native navigation, menus, settings, file picker, lifecycle, and back-button behavior.
-2. **Editing UI.** The source editor opens the whole note as Markdown. The preview editor renders Markdown parsed by md4c and opens a region's source when tapped. Both editors share the same draft and save handling. [Preview editor specification](PreviewEditorSpec.md)
+2. **Editing UI.** The source editor opens the whole note as Markdown. In the preview editor, tap rendered text to edit its Markdown or tap a task checkbox to toggle it. Both editors share the same draft and save handling. [Sailfish device checks](docs/sailfish-device-checklist.md)
 3. **Native vault access:** narrow, validated operations list, search, read, and atomically write Markdown notes within the current vault. Do not expose unrestricted filesystem access to page JavaScript.
 4. **Reliable saves:** save atomically, preserve Unicode and note contents, and add external-change detection before considering the workflow complete.
 
@@ -75,6 +75,8 @@ export QT_LOGGING_RULES='portlight.*.debug=true;qml.debug=true'
 Rules can be narrowed to one category (for example, `portlight.storage.debug=true`) or set for individual levels (`.debug`, `.info`, `.warning`, `.critical`). The environment must be set in the app launcher's environment; changes take effect after restarting the app. A `QT_LOGGING_CONF` file also takes precedence over the built-in defaults. Logs intentionally omit note contents, search terms, and file paths.
 
 ## Roadmap
+
+Feature specs and acceptance criteria are tracked in [GitHub Issues](https://github.com/Xmasjos/harbor-portlight/issues). [TODO.md](TODO.md) lists open work and ideas.
 
 ### 1. Prove the device stack
 
