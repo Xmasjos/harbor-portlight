@@ -38,10 +38,6 @@ TextArea {
         syncText()
     }
 
-    function sourcePosition() {
-        return document.sourcePosition(sourceStart, sourceLength, cursorPosition)
-    }
-
     function sourceSelection() {
         return {
             start: document.sourcePosition(sourceStart, sourceLength, selectionStart),

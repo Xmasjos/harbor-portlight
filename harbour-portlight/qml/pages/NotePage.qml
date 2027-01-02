@@ -19,7 +19,6 @@ Page {
     property bool reloadRequested: false
     property bool autoSavePending: false
     property bool renamePending: false
-    property int editorPosition: 0
 
     allowedOrientations: Orientation.All
     backNavigation: !noteDocument.modified && !noteDocument.saving && !renamePending
@@ -125,8 +124,6 @@ Page {
 
     function switchEditor() {
         flush()
-        if (surface.item)
-            editorPosition = surface.item.sourcePosition()
         usePreview = !usePreview
     }
 
@@ -228,7 +225,6 @@ Page {
                 fileNameField.text = noteDocument.fileName
                 notePage.notice = notePage.creationNotice
                 notePage.creationNotice = ""
-                notePage.editorPosition = 0
             }
         }
         onErrorOccurred: notePage.notice = message
@@ -348,7 +344,6 @@ Page {
         PreviewEditor {
             document: noteDocument
             fileIndex: notePage.fileIndex
-            initialSourcePosition: notePage.editorPosition
             initialHeading: notePage.noteHeading
             showToolbar: appWindow.showEditingToolbar
             loadRemoteImages: appWindow.loadRemoteImages
@@ -435,8 +430,7 @@ Page {
             clip: true
 
             function start() {
-                sourceInput.startEditing(0, noteDocument.editorContents.length,
-                                         noteDocument.editorPosition(notePage.editorPosition))
+                sourceInput.startEditing(0, noteDocument.editorContents.length, 0)
                 if (notePage.focusSourceOnOpen) {
                     notePage.focusSourceOnOpen = false
                     sourceInput.forceActiveFocus()
@@ -445,10 +439,6 @@ Page {
 
             function flush() {
                 sourceInput.flush()
-            }
-
-            function sourcePosition() {
-                return sourceInput.sourcePosition()
             }
 
             function sourceSelection() {

@@ -10,7 +10,6 @@ Item {
     property bool showToolbar: true
     property bool loadRemoteImages: true
     property bool pageActive: true
-    property int initialSourcePosition: -1
     property string initialHeading: ""
     property string pendingHeading: ""
     property int activeRegionId: -1
@@ -39,7 +38,7 @@ Item {
     signal headingNotFound()
 
     function start() {
-        pendingAnchor = initialSourcePosition
+        pendingAnchor = -1
         pendingHeading = initialHeading
         pendingEdit = false
         refresh()
@@ -78,20 +77,14 @@ Item {
             activeInput.flush()
     }
 
-    function sourcePosition() {
-        if (activeInput)
-            return activeInput.sourcePosition()
-        var row = regionList.indexAt(0, regionList.contentY + Theme.paddingSmall)
-        var regions = parser.root.children
-        return row >= 0 && row < regions.length ? regions[row].sourceStart : 0
-    }
-
     function sourceSelection() {
         if (activeInput)
             return activeInput.sourceSelection()
         if (lastSourceSelection && lastSourceSelection.contents === document.editorContents)
             return lastSourceSelection
-        var position = sourcePosition()
+        var row = regionList.indexAt(0, regionList.contentY + Theme.paddingSmall)
+        var regions = parser.root.children
+        var position = row >= 0 && row < regions.length ? regions[row].sourceStart : 0
         return { start: position, end: position }
     }
 
