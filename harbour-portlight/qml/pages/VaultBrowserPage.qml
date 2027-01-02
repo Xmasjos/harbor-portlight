@@ -114,14 +114,11 @@ Page {
     }
 
     function createUntitledNote() {
-        var created = appWindow.createDefaultNote(currentFolder)
-        var result = created.result
-        if (result.ok) {
-            appWindow.openVaultNote(vault.vaultPath, created.path, true)
-        } else {
-            scanStatus = result.error
-            console.warn("[VaultBrowserPage] Unable to create note:", result.error)
-        }
+        var browser = vaultBrowserPage
+        appWindow.createDefaultNote(currentFolder, function(error) {
+            browser.scanStatus = error
+            console.warn("[VaultBrowserPage] Unable to create note:", error)
+        })
     }
 
     function chooseTemplate() {
@@ -187,7 +184,7 @@ Page {
         contentHeight: height
 
         PullDownMenu {
-            busy: vaultBrowserPage.searchLoading
+            busy: vaultBrowserPage.searchLoading || appWindow.loadingNoteTemplate
             visible: !vaultBrowserPage.fileSelectionMode
 
             MenuItem {
@@ -213,6 +210,7 @@ Page {
             MenuItem {
                 text: "Create note"
                 visible: !vaultBrowserPage.fileSelectionMode
+                enabled: !appWindow.loadingNoteTemplate
                 onClicked: vaultBrowserPage.createUntitledNote()
             }
         }

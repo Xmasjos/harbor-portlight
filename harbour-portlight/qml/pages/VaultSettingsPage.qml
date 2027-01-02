@@ -152,6 +152,16 @@ Page {
                 }
                 onClicked: pageStack.push(templateFolderPicker, { vaultRoot: vaultSettingsPage.vaultRoot })
             }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: text.length > 0
+                color: Theme.highlightColor
+                wrapMode: Text.Wrap
+                text: vaultSettingsPage.templateFolderError || (vaultSettingsPage.templateConfigured
+                      ? qsTr("Template actions appear when this folder or a subfolder contains a readable Markdown file.")
+                      : "")
+            }
             TextSwitch {
                 text: qsTr("Use default template")
                 description: qsTr("Apply a template when creating a new note")
@@ -172,14 +182,6 @@ Page {
                         appWindow.setDefaultTemplatePreference(root, "path", path)
                     })
                 }
-            }
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                visible: text.length > 0
-                color: Theme.highlightColor
-                wrapMode: Text.Wrap
-                text: vaultSettingsPage.templateFolderError
             }
         }
         VerticalScrollDecorator {}

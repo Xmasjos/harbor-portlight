@@ -35,8 +35,8 @@ public:
     Q_INVOKABLE bool isTemplateFolder(const QString &vaultPath, const QString &folder) const;
     Q_INVOKABLE int listTemplatesAsync(const QString &vaultPath, const QString &folder,
                                        bool stopAfterFirst);
-    Q_INVOKABLE QVariantMap readTemplate(const QString &vaultPath, const QString &folder,
-                                        const QString &path) const;
+    Q_INVOKABLE int readTemplateAsync(const QString &vaultPath, const QString &folder,
+                                     const QString &path);
     Q_INVOKABLE void readNoteAsync(const QString &relativePath, int requestId);
     Q_INVOKABLE QString imageUrl(const QString &relativePath) const;
     Q_INVOKABLE QString resolveImageUrl(const QString &relativePath, bool allowFilenameSearch) const;
@@ -71,6 +71,7 @@ signals:
     void searchNotesCompleted(int requestId, const QString &query, const QVariantMap &result);
     void readNoteCompleted(int requestId, const QString &relativePath, const QVariantMap &result);
     void templatesListed(int requestId, const QVariantMap &result);
+    void templateReadCompleted(int requestId, const QString &path, const QVariantMap &result);
     void vaultScanFinished(const QString &vaultPath);
     void vaultPathChanged();
 };

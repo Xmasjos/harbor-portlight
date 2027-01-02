@@ -11,13 +11,40 @@
 #include <QMimeDatabase>
 #include <QSaveFile>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantList>
+
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 // Q_LOGGING_CATEGORY(lcVault, "portlight.vault")
 Q_LOGGING_CATEGORY(lcStorage, "portlight.storage")
 
 namespace {
+int publishNewNote(const QString &temporaryPath, const QString &path)
+{
+    const QByteArray source = QFile::encodeName(temporaryPath);
+    const QByteArray destination = QFile::encodeName(path);
+#ifdef SYS_renameat2
+    // Older Sailfish toolchains can lack the libc wrapper and flag declaration.
+    constexpr unsigned int noReplace = 1; // RENAME_NOREPLACE
+    if (::syscall(SYS_renameat2, AT_FDCWD, source.constData(),
+                  AT_FDCWD, destination.constData(), noReplace) == 0) {
+        return 0;
+    }
+    const int renameError = errno;
+    if (renameError != ENOSYS && renameError != EINVAL && renameError != EOPNOTSUPP)
+        return renameError;
+#endif
+    // link() publishes the complete file without replacing an existing entry.
+    // The staging directory removes the original name when it goes out of scope.
+    return ::link(source.constData(), destination.constData()) == 0 ? 0 : errno;
+}
+
 QVariantMap templateError(const QString &message)
 {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
@@ -452,12 +479,28 @@ QVariantMap VaultStore::createNote(const QString &relativePath, const QString &c
     if (target.exists() || target.isSymLink()) {
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
     }
-    QSaveFile file(path);
+    QTemporaryDir staging(target.dir().filePath(QStringLiteral(".portlight-note-XXXXXX")));
+    if (!staging.isValid()) {
+        qCWarning(lcStorage) << "Unable to stage note:" << staging.errorString();
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), staging.errorString()}};
+    }
+
+    QFile file(QDir(staging.path()).filePath(QStringLiteral("note")));
     const QByteArray bytes = content.toUtf8();
-    if (!file.open(QIODevice::WriteOnly)
-            || file.write(bytes) != bytes.size() || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.flush()) {
         qCWarning(lcStorage) << "Unable to create note:" << file.errorString();
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), file.errorString()}};
+    }
+    int error = ::fsync(file.handle()) == 0 ? 0 : errno;
+    if (error == 0)
+        error = publishNewNote(file.fileName(), path);
+    if (error == EEXIST) {
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("A note with that name already exists")}};
+    }
+    if (error != 0) {
+        const QString message = QString::fromLocal8Bit(std::strerror(error));
+        qCWarning(lcStorage) << "Unable to create note:" << message;
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), message}};
     }
     qCDebug(lcStorage) << "Note created";
     return {{QStringLiteral("ok"), true}};

@@ -14,9 +14,11 @@ Page {
     property string errorText: ""
     property string query: ""
     property int listingId: 0
+    property int readId: 0
     property bool loading: true
 
     Component.onCompleted: listingId = vault.listTemplatesAsync(vaultRoot, templateFolder, false)
+    onStatusChanged: if (status !== PageStatus.Active) readId = 0
 
     Connections {
         target: vault
@@ -28,11 +30,21 @@ Page {
             else
                 picker.errorText = result.error
         }
+        onTemplateReadCompleted: {
+            if (requestId !== picker.readId) return
+            picker.readId = 0
+            if (picker.status === PageStatus.Active && !pageStack.busy)
+                picker.finishSelection(path, result)
+        }
     }
 
     function choose(path) {
-        if (picker.status !== PageStatus.Active || pageStack.busy) return
-        var template = vault.readTemplate(vaultRoot, templateFolder, path)
+        if (readId || picker.status !== PageStatus.Active || pageStack.busy) return
+        errorText = ""
+        readId = vault.readTemplateAsync(vaultRoot, templateFolder, path)
+    }
+
+    function finishSelection(path, template) {
         var outcome = template.ok ? applyTemplate(path, template.content) || {}
                                   : { error: template.error }
         errorText = outcome.error || ""
@@ -65,10 +77,10 @@ Page {
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
-                visible: picker.errorText.length > 0
+                visible: text.length > 0
                 color: Theme.highlightColor
                 wrapMode: Text.Wrap
-                text: picker.errorText
+                text: picker.readId ? qsTr("Loading template…") : picker.errorText
                 textFormat: Text.PlainText
             }
         }
@@ -76,6 +88,7 @@ Page {
         delegate: BackgroundItem {
             width: ListView.view.width
             height: Theme.itemSizeSmall
+            enabled: !picker.readId
             onClicked: picker.choose(modelData)
 
             Label {

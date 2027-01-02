@@ -14,6 +14,7 @@ Page {
     property var fileIndex: null
     property bool usePreview: true
     property bool focusSourceOnOpen: false
+    property string creationNotice: ""
     property string notice: ""
     property bool reloadRequested: false
     property bool autoSavePending: false
@@ -225,7 +226,8 @@ Page {
         onLoadingFinished: {
             if (success) {
                 fileNameField.text = noteDocument.fileName
-                notePage.notice = ""
+                notePage.notice = notePage.creationNotice
+                notePage.creationNotice = ""
                 notePage.editorPosition = 0
             }
         }
